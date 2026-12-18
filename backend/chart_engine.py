@@ -165,7 +165,8 @@ def current_transits(payload, swe, ephe_path, now=None):
     if now.tzinfo is None:
         raise ChartError('invalid_time','Transit calculation requires a UTC instant.')
     now = now.astimezone(timezone.utc)
-    natal = calculate(payload, swe, ephe_path)
+    validate(payload)
+    natal = calculate({**payload, 'points': []}, swe, ephe_path)
     tradition=natal['zodiac']
     flags=swe.FLG_SWIEPH | swe.FLG_SPEED | (swe.FLG_SIDEREAL if tradition=='sidereal' else 0)
     hour=now.hour+now.minute/60+now.second/3600
@@ -192,9 +193,17 @@ def current_transits(payload, swe, ephe_path, now=None):
             for angle,aspect in [(0,'conjunction'),(60,'sextile'),(90,'square'),(120,'trine'),(180,'opposition')]:
                 orb=abs(separation-angle)
                 if orb<=3:
-                    matches.append({'transiting':transiting,'natal':name,'aspect':aspect,'orb':round(orb,4),'natal_sign':n['sign']})
+                    speed=t.get('speed',0)
+                    next_separation=abs((t['longitude']+speed/1440-n['longitude']+180)%360-180)
+                    delta=abs(next_separation-angle)-orb
+                    phase=('near exact' if orb<=0.01 else 'indeterminate' if abs(delta)<1e-7
+                           else 'applying' if delta<0 else 'separating')
+                    matches.append({'transiting':transiting,'natal':name,'aspect':aspect,'orb':round(orb,4),
+                                    'natal_sign':n['sign'],'natal_degree':n['degree'],'natal_house':n['house'],
+                                    'transit_sign':t['sign'],'transit_degree':t['degree'],'transit_house':t['house'],
+                                    'phase':phase})
     matches.sort(key=lambda a:(a['orb'],a['transiting'],a['natal']))
     return {'as_of':now.isoformat(),'engine':'Swiss Ephemeris','zodiac':tradition,
             'unknown_time':natal['unknown_time'],'positions':transit,'aspects':matches,
-            'aspect_policy':'Current major transit-to-natal planet aspects within 3 degrees; no date-range prediction.',
+            'aspect_policy':'Current major transit-to-natal planet aspects within 3 degrees. Applying/separating is instantaneous motion towards/away from exactness, not a forecast.',
             'warnings':['Unknown birth time: natal Moon aspects and natal houses are omitted.'] if natal['unknown_time'] else []}

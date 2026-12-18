@@ -66,3 +66,17 @@ class ReleaseStatic(unittest.TestCase):
         for page in ['movement','journal','plans','human-design']:
             self.assertIn('hidden data-page="'+page+'"',s)
         self.assertIn('data-page="transits"',s)
+    def test_personal_daily_reading_and_preferences(self):
+        s=(ROOT/'app/index.html').read_text()
+        self.assertIn('id="dashboard-greeting"',s)
+        self.assertIn('id="dashboard-big-three"',s)
+        self.assertIn('id="reading-preferences-form"',s)
+        self.assertIn('id="major-reading-list"',s)
+        js=(ROOT/'backend/personal-insights.js').read_text()
+        self.assertIn("TODAY · PERSONAL TRANSIT READING",js)
+        self.assertIn("TODAY · NATAL REFLECTION",js)
+        self.assertIn("starstruck:sky-updated",js)
+        self.assertIn("profile.updatePreferences",js)
+        snapshot=(ROOT/'backend/current-sky.js').read_text()
+        self.assertIn("currentKey()!==accountKey",snapshot)
+        self.assertIn("JSON.stringify(p.birthInput)",snapshot)

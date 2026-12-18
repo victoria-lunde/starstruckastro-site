@@ -56,4 +56,43 @@ class CalculationContract(unittest.TestCase):
             calculate(self.payload(),Fallback(),'/unused')
         self.assertEqual(ctx.exception.code,'ephemeris_unavailable')
 
+
+class PersonalizedTransitContract(unittest.TestCase):
+    def test_known_birth_time_exposes_transit_evidence(self):
+        payload=dict(date='2000-01-01',time='12:00',timezone='Etc/UTC',
+                     latitude=0,longitude=0,points=[])
+        result=current_transits(payload,FakeSwiss(),'/unused',datetime(2026,12,18,12,tzinfo=timezone.utc))
+        self.assertTrue(result['aspects'])
+        for a in result['aspects']:
+            self.assertIn(a['phase'], ('near exact','indeterminate','applying','separating'))
+            self.assertIsInstance(a['natal_house'],int)
+            self.assertIsInstance(a['transit_house'],int)
+            self.assertIsInstance(a['natal_degree'],(float,int))
+            self.assertIn('transit_degree',a)
+    def test_motion_distinguishes_applying_from_separating(self):
+        class MotionSwiss(FakeSwiss):
+            def julday(self,y,m,d,h):return y
+            def calc_ut(self,t,ident,flags):
+                lon=ident*30+2
+                if t==2026 and ident==5:
+                    # Jupiter starts 1° before a 150° angle to natal Sun,
+                    # but is 1° before a trine to natal Moon.
+                    lon=151
+                return (lon,0,1,1,0,0),flags
+        payload=dict(date='2000-01-01',time='12:00',timezone='Etc/UTC',latitude=0,longitude=0,points=[])
+        now=datetime(2026,12,18,12,tzinfo=timezone.utc)
+        result=current_transits(payload,MotionSwiss(),'/unused',now)
+        aspect=next(a for a in result['aspects'] if a['transiting']=='Jupiter' and a['natal']=='Moon' and a['aspect']=='trine')
+        self.assertEqual(aspect['phase'],'applying')
+        class Reverse(MotionSwiss):
+            def calc_ut(self,t,ident,flags):
+                value,ret=super().calc_ut(t,ident,flags)
+                if t==2026 and ident==5:value=(*value[:3],-1,*value[4:])
+                return value,ret
+        result=current_transits(payload,Reverse(),'/unused',now)
+        aspect=next(a for a in result['aspects'] if a['transiting']=='Jupiter' and a['natal']=='Moon' and a['aspect']=='trine')
+        self.assertEqual(aspect['phase'],'separating')
+        unknown=current_transits({**payload,'unknown_time':True},MotionSwiss(),'/unused',now)
+        self.assertTrue(all(a['natal']!='Moon' and a['natal_house'] is None and a['transit_house'] is None for a in unknown['aspects']))
+
 if __name__=='__main__':unittest.main()

@@ -44,7 +44,7 @@ Unknown times use local noon only as a reference, omit houses, angles, Fortune a
 
 Compare tropical and Lahiri positions, Rising/MC, day/night Fortune, every selected asteroid, and Algol against independent reference charts over the supported date range. Check real Geoapify responses, HTTP endpoint behavior, deployed CORS, input rate limits, and real browser submission. Local arithmetic tests do not prove ephemeris accuracy.
 
-`birth-profile.js` exposes a read-only `StarstruckBirthProfile.get()` snapshot for Personal Insights and Movement, plus `getHumanDesignInput()` for a future Human Design provider. A calculated astrology chart does not establish Human Design results. Input edits retain the saved profile until a new authenticated cloud save succeeds; deletion clears it. Signing out clears chart data from the page. Daily energy, capacity, available time, and movement preference remain user choices.
+`birth-profile.js` exposes a read-only `StarstruckBirthProfile.get()` snapshot for Personal Insights and Movement, plus `getHumanDesignInput()` for a future Human Design provider. A calculated astrology chart does not establish Human Design results. Input edits retain the saved profile until a new authenticated cloud save succeeds; deletion clears it. The profile also holds optional reading preferences (selected level and focus); only birthInput is sent to the astrology endpoint. Signing out clears chart data from the page. Daily energy, capacity, available time, and movement preference remain user choices.
 
 ## AGPL beta source access
 
@@ -58,3 +58,7 @@ at the exact deployed commit, using Render's `RENDER_GIT_COMMIT` or a verified
 requests if the commit is missing or malformed. Verify actual archive contents,
 dependency/license notices, ephemeris accuracy, CORS and rate limits before
 public activation.
+
+## Personalized daily and major current readings
+
+`POST /api/transits` returns current positions plus natal contacts up to 3° orb (transit/natal degree, sign, house, instantaneous applying/separating phase). A single in-memory account-scoped snapshot drives MY SPACE, TRANSITS, and ASTROLOGY READINGS. The UI selects a topic-relevant contact by natal planet, house, and orb and clearly labels a natal fallback when current data is unavailable. These readings are symbolic, not future-event forecasts. Actual lunar phases, eclipses, stations, ingresses, and date ranges require a separate validated event pipeline.

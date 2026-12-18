@@ -7,7 +7,7 @@
 - Row-level security enabled. SELECT, INSERT, UPDATE and DELETE only permitted for the currently authenticated owner. The authenticated role has only those four table grants, and anon/PUBLIC have none.
 - Security advisor returned no findings at migration time; this is a configuration check, not a third-party audit.
 - Frontend uses the project's publicly intended publishable key. Never put a secret/service-role key into client code, GitHub, or an email.
-- A new user's first successful login opens MY BIRTH CHART. Returning users load their saved chart before MY SPACE opens. On sign-out the profile in memory is cleared; chart details are not persisted in browser local storage. Auth sessions use Supabase's browser session persistence.
+- A new user's first successful login opens MY BIRTH CHART. Returning users load their saved chart before MY SPACE opens. Optional reading level and default focus are saved in the same private profile; old profiles default to Beginner and Self. No new database field or additional data entry is required. On sign-out the profile in memory is cleared; chart details are not persisted in browser local storage. Auth sessions use Supabase's browser session persistence.
 - Existing legacy browser-local chart data is not imported or silently erased. Users can create their chart once after login; no anonymous data is uploaded without consent.
 
 ## Required Auth dashboard configuration before inviting users

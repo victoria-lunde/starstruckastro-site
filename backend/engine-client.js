@@ -66,6 +66,7 @@
  function renderChart(chart){
   result.replaceChildren();result.className='card chart-result';
   result.append(el('h2','Your birth chart'));
+  const toSpace=el('button','OPEN MY SPACE','primary');toSpace.type='button';toSpace.onclick=()=>{location.hash='dashboard'};result.append(toSpace);
   result.append(el('p',chart.engine+' · '+chart.zodiac+(chart.ayanamsha?' · '+chart.ayanamsha:'')+' · '+(chart.house_system||'Noon reference; no houses'),'subtle'));
   const top=el('div',undefined,'chart-overview'),wheel=el('div',undefined,'chart-wheel');wheel.append(renderWheel(chart));top.append(wheel);
   const big=el('div',undefined,'big-three');
