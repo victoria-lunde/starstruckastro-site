@@ -1,15 +1,21 @@
 # Starstruck Astro
 
-Website and interactive web-app preview.
+Website and responsive astrology web-app release candidate.
 
-## Cloudflare Pages
+Production branch: main. Cloudflare Pages framework: None; build output: /.
+App entry points: /app/ and /app.html (same UI). The chart service is a separate Docker/Python service on Render.
 
-Production branch: main
+## Development / test
+From the repository root: `python -m http.server 8765`. Open /app/.
+Run backend tests from backend: `python -m unittest discover -s tests -v` after installing the service dependencies and HTTP test dependency (`httpx`).
 
-Framework: None
+See backend/README.md for configuration and RELEASE-2027-01-08.md for launch gates.
+The candidate calls the existing Render service and fails closed until it is enabled and location search is available. The release candidate connects to Starstruck's Supabase project for passwordless email sign-in and account-scoped saved charts. See [AUTH-SETUP.md](AUTH-SETUP.md) for the remaining email delivery and QA gates. No native signed app, payment checkout, or Human Design engine is connected.
 
-Build command: leave blank
+## Beta licensing
 
-Build output directory: /
-
-The homepage is index.html and the app preview is app.html. Chart calculations, cloud accounts, billing, and native downloads are not connected. User entries remain in browser storage.
+The covered combined beta software is licensed under GNU AGPL v3.0.
+See [LICENSE](LICENSE), [SOURCE-CODE.md](SOURCE-CODE.md), and the preserved
+[MIT notice for earlier material](LICENSE-MIT-2026). The live calculation service
+must remain disabled until corresponding source, licensing, production safety,
+and astronomical validation have been verified.

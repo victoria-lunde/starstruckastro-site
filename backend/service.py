@@ -1,28 +1,61 @@
 """Run: uvicorn service:app --host 0.0.0.0 --port 8000"""
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from fastapi import FastAPI, Request as WebRequest
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
-from chart_engine import calculate, ChartError
+from chart_engine import calculate, current_transits, ChartError
 
 app=FastAPI(title='Starstruck Chart Engine',docs_url=None,redoc_url=None,openapi_url=None)
 origins=[o.strip() for o in os.getenv('ALLOWED_ORIGINS','https://starstruckastro.com,https://www.starstruckastro.com,https://starstruckastro-site.pages.dev').split(',') if o.strip()]
 app.add_middleware(CORSMiddleware,allow_origins=origins,allow_methods=['POST','GET'],allow_headers=['Content-Type'])
+
+SOURCE_REPOSITORY = 'https://github.com/victoria-lunde/starstruckastro-site'
+def source_url():
+    # Render supplies its deployed Git commit. A non-Render deployment must
+    # explicitly supply the exact verified commit; never use a mutable branch
+    # name or silently point to a different build.
+    commit=os.getenv('RENDER_GIT_COMMIT') or os.getenv('SOURCE_COMMIT','')
+    if not re.fullmatch(r'[0-9a-fA-F]{40}',commit):
+        return None
+    return SOURCE_REPOSITORY + '/archive/' + commit.lower() + '.tar.gz'
+
+def license_mode():
+    return os.getenv('SWISSEPH_LICENSE_MODE','')
+
+def engine_enabled():
+    return (os.getenv('ENGINE_ENABLED')=='true'
+            and license_mode() in ('agpl','professional')
+            and (license_mode()!='agpl' or source_url() is not None))
+
 
 @app.middleware('http')
 async def private_responses(request,call_next):
     response=await call_next(request)
     response.headers['Cache-Control']='no-store'
     response.headers['X-Content-Type-Options']='nosniff'
+    if license_mode()=='agpl' and source_url():
+        response.headers['Link']='<'+source_url()+'>; rel="source"'
     return response
 
 @app.get('/health')
 def health():
-    return {'service':'starstruck-chart-engine','enabled':os.getenv('ENGINE_ENABLED')=='true','locations_configured':bool(os.getenv('GEOAPIFY_API_KEY'))}
+    return {'service':'starstruck-chart-engine','enabled':engine_enabled(),
+            'locations_configured':bool(os.getenv('GEOAPIFY_API_KEY')),
+            'license_mode':license_mode() or None,
+            'source_url':source_url() if license_mode()=='agpl' else None}
+
+@app.get('/source')
+def corresponding_source():
+    # Source access is free and unauthenticated, even with calculation disabled.
+    url=source_url()
+    if not url:return JSONResponse({'error':'The exact deployed source revision has not been configured.'},status_code=503)
+    return RedirectResponse(url,status_code=307)
+
 
 @app.get('/api/locations')
 def locations(q:str=''):
@@ -42,8 +75,7 @@ def locations(q:str=''):
         return {'results':results,'attribution':'Powered by Geoapify | © OpenStreetMap contributors'}
     except Exception:return JSONResponse({'error':'Location lookup is unavailable. Try again shortly.'},status_code=502)
 
-@app.post('/api/chart')
-async def chart(request:WebRequest):
+async def calculate_request(request:WebRequest, operation):
     # No raw birth details, names or payloads are persisted or logged by this service.
     # Add edge rate limits before public activation. CORS is not abuse protection.
     raw=bytearray()
@@ -51,8 +83,10 @@ async def chart(request:WebRequest):
         raw.extend(chunk)
         if len(raw)>8192:return JSONResponse({'error':'Request too large.'},status_code=413)
     if os.getenv('ENGINE_ENABLED')!='true':return JSONResponse({'error':'Chart engine is not activated yet.'},status_code=503)
-    if os.getenv('SWISSEPH_LICENSE_MODE') not in ('professional','agpl'):
+    if license_mode() not in ('professional','agpl'):
         return JSONResponse({'error':'Chart service licensing is not configured.'},status_code=503)
+    if license_mode()=='agpl' and not source_url():
+        return JSONResponse({'error':'The deployed corresponding source is not configured.'},status_code=503)
     try:
         payload=json.loads(raw)
         if not isinstance(payload,dict):
@@ -63,7 +97,15 @@ async def chart(request:WebRequest):
         path=os.getenv('EPHEMERIS_PATH',str(Path(__file__).parent/'ephe'))
         # Keep blocking CPU work and global Swiss state off the event loop.
         from starlette.concurrency import run_in_threadpool
-        return await run_in_threadpool(calculate,payload,swe,path)
+        return await run_in_threadpool(operation,payload,swe,path)
     except ChartError as e:return JSONResponse({'code':e.code,'error':str(e)},status_code=422 if e.code!='ephemeris_unavailable' else 503)
     except ImportError:return JSONResponse({'error':'Chart calculation dependency unavailable.'},status_code=503)
     except Exception:return JSONResponse({'error':'Chart calculation failed. No chart was saved.'},status_code=500)
+
+@app.post('/api/chart')
+async def chart(request:WebRequest):
+    return await calculate_request(request, calculate)
+
+@app.post('/api/transits')
+async def transits(request:WebRequest):
+    return await calculate_request(request, current_transits)

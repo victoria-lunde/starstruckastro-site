@@ -1,0 +1,15 @@
+{
+  "id": "/app/",
+  "name": "Starstruck Astro",
+  "short_name": "Starstruck",
+  "description": "Your personal cosmic strategy.",
+  "start_url": "/app/#dashboard",
+  "scope": "/app/",
+  "display": "standalone",
+  "background_color": "#080710",
+  "theme_color": "#080710",
+  "icons": [
+    {"src": "/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}
