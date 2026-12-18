@@ -1,6 +1,7 @@
 """Deterministic adapter tests; these do not validate astronomical accuracy."""
 import unittest
-from chart_engine import calculate, ChartError
+from chart_engine import calculate, current_transits, ChartError
+from datetime import datetime, timezone
 
 class FakeSwiss:
     FLG_SWIEPH=2
@@ -40,6 +41,14 @@ class CalculationContract(unittest.TestCase):
         self.assertEqual(c['aspects'],[])
         self.assertTrue(all(p['house'] is None for p in c['bodies'].values()))
         self.assertEqual(len(c['moon_day_range']),2)
+    def test_transit_snapshot_excludes_uncertain_natal_moon(self):
+        now=datetime(2026,12,18,12,tzinfo=timezone.utc)
+        c=current_transits(self.payload(unknown_time=True),FakeSwiss(),'/unused',now)
+        self.assertEqual(c['as_of'],now.isoformat())
+        self.assertEqual(len(c['positions']),10)
+        self.assertTrue(c['aspects'])
+        self.assertTrue(all(a['natal']!='Moon' and a['orb']<=3 for a in c['aspects']))
+        self.assertTrue(all(x['house'] is None for x in c['positions'].values()))
     def test_approximation_fallback_rejected(self):
         class Fallback(FakeSwiss):
             def calc_ut(self,*args):return (0,0,0,0,0,0),0

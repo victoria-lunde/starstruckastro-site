@@ -1,5 +1,5 @@
-const CACHE='starstruck-shell-v1';
-const SHELL=['/app/','/app/wordmark.png','/app/manifest.webmanifest','/app/icon-192.png','/app/icon-512.png','/app/install.js','/backend/release.css','/backend/birth-profile.js','/backend/engine-client.js','/backend/personal-insights.js'];
+const CACHE='starstruck-shell-v2';
+const SHELL=['/app/','/app/wordmark.png','/app/manifest.webmanifest','/app/icon-192.png','/app/icon-512.png','/app/install.js','/backend/release.css','/backend/birth-profile.js','/backend/engine-client.js','/backend/personal-insights.js','/backend/current-sky.js'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('starstruck-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{

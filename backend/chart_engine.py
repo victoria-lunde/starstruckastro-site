@@ -152,3 +152,49 @@ def calculate(payload, swe, ephe_path):
                 if not r & swe.FLG_SWIEPH: raise ChartError('ephemeris_unavailable','Moon ephemeris unavailable.')
                 moon_range.append(placement(v[0]))
     return {'engine':'Swiss Ephemeris','engine_version':swe.version,'zodiac':tradition,'ayanamsha':'Lahiri' if tradition=='sidereal' else None,'house_system':'Whole Sign' if not unknown else None,'utc':utc.isoformat(),'unknown_time':unknown,'angles':angles,'cusps':cusps,'bodies':bodies,'aspects':[] if unknown else aspects(bodies),'aspect_policy':'Major planet-to-planet aspects, 6 degree maximum orb.','moon_day_range':moon_range,'unavailable':unavailable,'warnings':warnings}
+
+
+def current_transits(payload, swe, ephe_path, now=None):
+    """A point-in-time transit snapshot, not a date-range or event prediction.
+
+    The natal reference is recalculated server-side from the user-provided birth
+    details. For unknown times, time-sensitive natal Moon and angles are excluded.
+    """
+    if now is None:
+        now = datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        raise ChartError('invalid_time','Transit calculation requires a UTC instant.')
+    now = now.astimezone(timezone.utc)
+    natal = calculate(payload, swe, ephe_path)
+    tradition=natal['zodiac']
+    flags=swe.FLG_SWIEPH | swe.FLG_SPEED | (swe.FLG_SIDEREAL if tradition=='sidereal' else 0)
+    hour=now.hour+now.minute/60+now.second/3600
+    with LOCK:
+        swe.set_ephe_path(ephe_path)
+        swe.set_sid_mode(swe.SIDM_LAHIRI)
+        jd=swe.julday(now.year,now.month,now.day,hour)
+        transit={}
+        rising=natal['angles']['rising']['longitude'] if natal['angles'] else None
+        for name,ident in PLANETS.items():
+            try:
+                values,returned=swe.calc_ut(jd,ident,flags)
+                if not returned & swe.FLG_SWIEPH:
+                    raise RuntimeError('Swiss ephemeris file unavailable')
+                transit[name]=placement(values[0],values[3],rising)
+            except Exception:
+                raise ChartError('ephemeris_unavailable','Current planetary ephemeris is unavailable; no approximate transit is substituted.')
+    matches=[]
+    for transiting,t in transit.items():
+        for name,n in natal['bodies'].items():
+            if name not in PLANETS or (natal['unknown_time'] and name=='Moon'):
+                continue
+            separation=abs((t['longitude']-n['longitude']+180)%360-180)
+            for angle,aspect in [(0,'conjunction'),(60,'sextile'),(90,'square'),(120,'trine'),(180,'opposition')]:
+                orb=abs(separation-angle)
+                if orb<=3:
+                    matches.append({'transiting':transiting,'natal':name,'aspect':aspect,'orb':round(orb,4),'natal_sign':n['sign']})
+    matches.sort(key=lambda a:(a['orb'],a['transiting'],a['natal']))
+    return {'as_of':now.isoformat(),'engine':'Swiss Ephemeris','zodiac':tradition,
+            'unknown_time':natal['unknown_time'],'positions':transit,'aspects':matches,
+            'aspect_policy':'Current major transit-to-natal planet aspects within 3 degrees; no date-range prediction.',
+            'warnings':['Unknown birth time: natal Moon aspects and natal houses are omitted.'] if natal['unknown_time'] else []}

@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 from fastapi import FastAPI, Request as WebRequest
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from chart_engine import calculate, ChartError
+from chart_engine import calculate, current_transits, ChartError
 
 app=FastAPI(title='Starstruck Chart Engine',docs_url=None,redoc_url=None,openapi_url=None)
 origins=[o.strip() for o in os.getenv('ALLOWED_ORIGINS','https://starstruckastro.com,https://www.starstruckastro.com,https://starstruckastro-site.pages.dev').split(',') if o.strip()]
@@ -42,8 +42,7 @@ def locations(q:str=''):
         return {'results':results,'attribution':'Powered by Geoapify | © OpenStreetMap contributors'}
     except Exception:return JSONResponse({'error':'Location lookup is unavailable. Try again shortly.'},status_code=502)
 
-@app.post('/api/chart')
-async def chart(request:WebRequest):
+async def calculate_request(request:WebRequest, operation):
     # No raw birth details, names or payloads are persisted or logged by this service.
     # Add edge rate limits before public activation. CORS is not abuse protection.
     raw=bytearray()
@@ -63,7 +62,15 @@ async def chart(request:WebRequest):
         path=os.getenv('EPHEMERIS_PATH',str(Path(__file__).parent/'ephe'))
         # Keep blocking CPU work and global Swiss state off the event loop.
         from starlette.concurrency import run_in_threadpool
-        return await run_in_threadpool(calculate,payload,swe,path)
+        return await run_in_threadpool(operation,payload,swe,path)
     except ChartError as e:return JSONResponse({'code':e.code,'error':str(e)},status_code=422 if e.code!='ephemeris_unavailable' else 503)
     except ImportError:return JSONResponse({'error':'Chart calculation dependency unavailable.'},status_code=503)
     except Exception:return JSONResponse({'error':'Chart calculation failed. No chart was saved.'},status_code=500)
+
+@app.post('/api/chart')
+async def chart(request:WebRequest):
+    return await calculate_request(request, calculate)
+
+@app.post('/api/transits')
+async def transits(request:WebRequest):
+    return await calculate_request(request, current_transits)

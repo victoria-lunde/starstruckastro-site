@@ -14,9 +14,11 @@ class ServiceTests(unittest.TestCase):
             self.assertFalse(r.json()['enabled'])
             self.assertEqual(r.headers['cache-control'],'no-store')
             self.assertEqual(self.client.post('/api/chart',json={}).status_code,503)
+            self.assertEqual(self.client.post('/api/transits',json={}).status_code,503)
     def test_chart_license_gate(self):
         with patch.dict(os.environ, {'ENGINE_ENABLED':'true','SWISSEPH_LICENSE_MODE':''}):
             self.assertEqual(self.client.post('/api/chart',json={}).status_code,503)
+            self.assertEqual(self.client.post('/api/transits',json={}).status_code,503)
     def test_locations_validation(self):
         self.assertEqual(self.client.get('/api/locations?q=a').status_code,400)
     def test_request_size_limit(self):
