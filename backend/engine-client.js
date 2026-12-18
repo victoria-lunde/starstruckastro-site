@@ -1,57 +1,164 @@
-/* Asteroid selection works even before the calculation API is configured. */
+/* Birth chart UI. Only a configured, reachable API may generate placements. */
 (()=>{
- const container=document.getElementById('point-options');
- if(!container||document.getElementById('select-all-asteroids'))return;
- const names=new Set(['Chiron','Pholus','Ceres','Pallas','Juno','Vesta','Hygiea','Astraea','Iris','Psyche','Amor','Union','Sappho','Aphrodite','Apollo','Fortuna','Fama','Karma','Nemesis','Eros','Medusa','Nessus','Dejanira','Apophis']);
- const controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:10px;margin:12px 0';
- function setAll(checked){container.querySelectorAll('input[name="points"]').forEach(input=>{if(names.has(input.value))input.checked=checked});container.dispatchEvent(new Event('change',{bubbles:true}));}
- for(const [id,label,checked] of [['select-all-asteroids','select all asteroids',true],['clear-all-asteroids','clear asteroids',false]]){const b=document.createElement('button');b.id=id;b.type='button';b.className='outline';b.textContent=label;b.onclick=()=>setAll(checked);controls.append(b)}
- container.before(controls);
-})();
-/* Embed after the app script once the HTTPS backend is provisioned.
-   Set <meta name="chart-api-base" content="https://YOUR-ENGINE-HOST">.
-   This never accepts an API secret. Birth details go only to that configured host. */
-(()=>{
- const base=document.querySelector('meta[name="chart-api-base"]')?.content.replace(/\/$/,'');
- if(!base)return;
- if(!base.startsWith('https://')&&!base.startsWith('http://localhost:'))return;
- const form=document.getElementById('birth-form'),city=form?.querySelector('[name="location"]');
- if(!form||!city)return;
- let selected=null,controller=null,timer=null,sequence=0,chartSequence=0,chartController=null;
- const list=document.createElement('div');list.id='city-suggestions';list.setAttribute('role','listbox');
- city.setAttribute('role','combobox');city.setAttribute('aria-controls',list.id);city.setAttribute('aria-expanded','false');city.autocomplete='off';city.after(list);
- const message=document.createElement('p');message.setAttribute('role','status');message.className='subtle';list.after(message);
- const credit=document.createElement('p');credit.className='subtle';credit.textContent='Place search: Geoapify | © OpenStreetMap contributors';message.after(credit);
- const occurrence=document.createElement('label');occurrence.textContent='If clocks repeated this birth time';
- const fold=document.createElement('select');[['','Not sure / not applicable'],['0','First occurrence'],['1','Second occurrence']].forEach(([value,label])=>{const o=document.createElement('option');o.value=value;o.textContent=label;fold.append(o)});occurrence.append(fold);credit.after(occurrence);
- city.addEventListener('input',()=>{selected=null;clearTimeout(timer);controller?.abort();sequence++;const current=sequence,q=city.value.trim();list.replaceChildren();city.setAttribute('aria-expanded','false');if(q.length<3){message.textContent='Type at least three letters, then select a city.';return}timer=setTimeout(async()=>{controller=new AbortController();message.textContent='Searching cities…';try{const r=await fetch(base+'/api/locations?q='+encodeURIComponent(q),{signal:controller.signal});const data=await r.json();if(current!==sequence)return;if(!r.ok)throw Error(data.error||'City lookup failed.');list.replaceChildren();(data.results||[]).forEach(place=>{const b=document.createElement('button');b.type='button';b.className='outline';b.setAttribute('role','option');b.style.cssText='display:block;width:100%;margin-top:7px;text-align:left';b.textContent=place.label;b.onclick=()=>{selected=place;city.value=place.label;list.replaceChildren();city.setAttribute('aria-expanded','false');message.textContent='Selected '+place.label+' · '+place.timezone};list.append(b)});city.setAttribute('aria-expanded',String(!!list.children.length));message.textContent=list.children.length?'Select the correct city, region, and country.':'No cities found. Try a nearby city or an alternate spelling.'}catch(e){if(e.name!=='AbortError'&&current===sequence)message.textContent=e.message}},350)});
- city.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('button')?.focus()}if(e.key==='Escape'){list.replaceChildren();city.setAttribute('aria-expanded','false')}});
- const button=document.createElement('button');button.type='button';button.className='primary';button.style.marginTop='20px';button.textContent='Calculate my chart';form.append(button);
- const results=document.createElement('div');results.setAttribute('aria-live','polite');form.append(results);
- function invalidate(){chartSequence++;chartController?.abort();button.disabled=false;results.replaceChildren();try{localStorage.removeItem('ss-calculated-chart')}catch{};window.dispatchEvent(new CustomEvent('starstruck:chart-cleared'));}
- form.addEventListener('input',invalidate);form.addEventListener('change',invalidate);
- form.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();button.click()},true);
- button.onclick=async()=>{if(!form.reportValidity())return;if(!selected){message.textContent='Select a city suggestion before calculating.';city.focus();return}const requestId=++chartSequence;chartController=new AbortController();const requestController=chartController;const timeout=setTimeout(()=>requestController.abort(),20000);button.disabled=true;message.textContent='Calculating your chart…';results.replaceChildren();const f=new FormData(form),unknown=document.getElementById('unknown').checked,payload={date:f.get('date'),time:unknown?null:f.get('time'),latitude:selected.latitude,longitude:selected.longitude,timezone:selected.timezone,tradition:f.get('tradition'),unknown_time:unknown,house_system:'W',points:f.getAll('points')};if(fold.value!=='')payload.fold=Number(fold.value);
- try{const response=await fetch(base+'/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:requestController.signal});const chart=await response.json();if(requestId!==chartSequence)return;if(!response.ok)throw Error(chart.error||'Chart calculation failed.');
- const h=document.createElement('h2');h.style.marginTop='25px';h.textContent='Your calculated placements';results.append(h);
- const meta=document.createElement('p');meta.textContent=chart.engine+' · '+chart.zodiac+' · '+(chart.house_system||'No houses — time unknown');results.append(meta);
- const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;text-align:left';const head=document.createElement('tr');['Body / point','Placement','House'].forEach(t=>{const c=document.createElement('th');c.textContent=t;head.append(c)});table.append(head);
- const rows={...chart.bodies};if(chart.angles){rows.Rising=chart.angles.rising;rows.Midheaven=chart.angles.midheaven}
- const meanings={Sun:'Identity, vitality, and creative expression.',Moon:'Emotional needs, habits, and your sense of comfort.',Mercury:'Communication, learning, and how you process information.',Venus:'Affection, values, pleasure, and connection.',Mars:'Drive, initiative, and how you approach action.',Jupiter:'Growth, learning, and the search for meaning.',Saturn:'Boundaries, responsibility, and long-term commitments.',Uranus:'Independence, change, and experimentation.',Neptune:'Imagination, ideals, and sensitivity.',Pluto:'Transformation, intensity, and power.',Rising:'The zodiac degree rising on the eastern horizon at birth.',Midheaven:'The meridian angle associated in astrology with public life and vocation.',Chiron:'A symbolic lens on vulnerability, learning, and care.',Algol:'A fixed star, separate from the asteroid catalog. A placement does not predict harm.'};
- const detail=document.createElement('section');detail.className='card';detail.tabIndex=-1;detail.setAttribute('aria-label','Placement preview');detail.style.marginTop='18px';
- const hint=document.createElement('p');hint.textContent='Tap a placement to explore it.';detail.append(hint);
- function preview(name,p){detail.replaceChildren();const h=document.createElement('h3');h.textContent=name+' in '+p.sign;detail.append(h);const lines=[p.degree.toFixed(2)+'° '+p.sign+' · '+(p.house?'house '+p.house:chart.unknown_time?'house unavailable — birth time unknown':'angle'),meanings[name]||'An optional astrological point. Its interpretation depends on the wider chart and tradition.'];if(typeof p.retrograde==='boolean')lines.push(p.retrograde?'Retrograde: apparent backward motion from Earth at birth.':'Direct: apparent forward motion from Earth at birth.');lines.push('Astrological meanings are symbolic reflection prompts.');for(const text of lines){const line=document.createElement('p');line.textContent=text;detail.append(line)}detail.focus({preventScroll:true});}
- Object.entries(rows).forEach(([name,p])=>{const row=document.createElement('tr');const cell=document.createElement('td');cell.style.padding='9px 4px';const b=document.createElement('button');b.type='button';b.className='outline';b.textContent=name;b.setAttribute('aria-label','Explore '+name+' in '+p.sign);b.onclick=()=>preview(name,p);cell.append(b);row.append(cell);[`${p.sign} ${p.degree.toFixed(2)}°${p.retrograde?' Rx':''}`,p.house||'—'].forEach(t=>{const c=document.createElement('td');c.style.padding='9px 4px';c.textContent=t;row.append(c)});table.append(row)});results.append(table,detail);
- [...(chart.warnings||[]),...(chart.unavailable||[]).map(x=>x.name+': '+x.reason)].forEach(text=>{const p=document.createElement('p');p.className='notice';p.textContent=text;results.append(p)});
- if(chart.moon_day_range){const p=document.createElement('p');p.textContent='Moon across your birth day: '+chart.moon_day_range.map(x=>x.sign+' '+x.degree.toFixed(2)+'°').join(' → ');results.append(p)}
- if(chart.aspects?.length){const h=document.createElement('h3');h.textContent='Major aspects';results.append(h);chart.aspects.forEach(a=>{const p=document.createElement('p');p.textContent=a.a+' '+a.aspect+' '+a.b+' · orb '+a.orb.toFixed(2)+'°';results.append(p)})}
- // Feed verified placements into existing reflection controls; no fabricated houses.
- const selects=document.querySelectorAll('#strategy-placements select'),houseMap={0:1,1:2,2:4,3:5,4:6,5:7,6:8,7:9,8:10,9:11,10:12};
- Object.entries(houseMap).forEach(([index,house])=>{const sign=chart.cusps?.[house-1]?.sign;if(selects[index]){selects[index].value=sign||'';selects[index].dispatchEvent(new Event('change'))}});
- ['Mars','Venus','Jupiter','Saturn'].forEach((name,i)=>{if(selects[11+i]){selects[11+i].value=chart.bodies[name]?.sign||'';selects[11+i].dispatchEvent(new Event('change'))}});
- message.textContent='Chart calculated. Guidance controls now use these placements.';
- window.dispatchEvent(new CustomEvent('starstruck:chart-calculated',{detail:{chart,birthInput:payload}}));
- try{localStorage.setItem('ss-calculated-chart',JSON.stringify(chart))}catch{message.textContent+=' Browser storage is unavailable.'}
- }catch(e){if(requestId===chartSequence)message.textContent=e.name==='AbortError'?'Chart request stopped. Please try again.':e.message}finally{clearTimeout(timeout);if(requestId===chartSequence)button.disabled=false}};
- document.getElementById('delete-data')?.addEventListener('click',()=>{selected=null;invalidate();message.textContent='Birth data and calculated chart cleared.'});
+ const form=document.getElementById('birth-form');
+ if(!form)return;
+ const $=s=>form.querySelector(s),city=$('[name=location]'),list=document.createElement('div');
+ const profile=window.StarstruckBirthProfile;
+ const raw=document.querySelector('meta[name="chart-api-base"]')?.content?.trim() || '';
+ let base='';
+ try{
+  const url=new URL(raw);
+  if(url.protocol==='https:'||(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))base=url.origin;
+ }catch{}
+ const btn=$('button[type=submit]'),notice=$('.notice'),status=$('#saved-profile');
+ const today=new Date();$('[name=date]').max=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
+ const points=$('#point-options');
+ const asteroidNames=new Set(['Chiron','Pholus','Ceres','Pallas','Juno','Vesta','Hygiea','Astraea','Iris','Psyche','Amor','Union','Sappho','Aphrodite','Apollo','Fortuna','Fama','Karma','Nemesis','Eros','Medusa','Nessus','Dejanira','Apophis']);
+ const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
+ const all=el('div',undefined,'chart-actions');
+ for(const [label,checked] of [['Select all asteroids',true],['Clear asteroids',false]]){
+  const b=el('button',label,'outline');b.type='button';b.onclick=()=>{points.querySelectorAll('input').forEach(x=>{if(asteroidNames.has(x.value))x.checked=checked});invalidate()};all.append(b);
+ }
+ points.before(all);
+ const cityMessage=el('p','Choose the matching city and country.','subtle');cityMessage.setAttribute('role','status');
+ city.autocomplete='off';city.setAttribute('aria-expanded','false');city.setAttribute('aria-controls','city-suggestions');
+ list.id='city-suggestions';city.after(list,cityMessage);
+ const foldLabel=el('label','If clocks repeated this birth time'),fold=el('select');foldLabel.hidden=true;
+ for(const [value,label] of [['','Select occurrence'],['0','First occurrence'],['1','Second occurrence']]){const o=el('option',label);o.value=value;fold.append(o)}
+ foldLabel.append(fold);cityMessage.after(foldLabel);
+ const attribution=el('p','City lookup: Geoapify | © OpenStreetMap contributors','subtle');foldLabel.after(attribution);
+ const result=el('section',undefined,'chart-result');result.setAttribute('aria-live','polite');form.after(result);
+ let selected=null,lookupController,timer,seq=0,chartController,chartSeq=0,engineReady=false,restoring=false;
+ const say=(text,error=false)=>{status.textContent=text;status.classList.toggle('chart-error',error);status.setAttribute('role',error?'alert':'status')};
+ const setBusy=busy=>{btn.disabled=busy||!engineReady;btn.textContent=busy?'Calculating…':'Calculate my chart →';btn.setAttribute('aria-busy',String(busy))};
+ const setEngine=(ready,text)=>{engineReady=ready;notice.textContent=text;setBusy(false)};
+ const signs=['♈','♉','♊','♋','♌','♍','♎','♏','♐','♑','♒','♓'],symbols={Sun:'☉',Moon:'☽',Mercury:'☿',Venus:'♀',Mars:'♂',Jupiter:'♃',Saturn:'♄',Uranus:'♅',Neptune:'♆',Pluto:'♇'};
+ const meanings={Sun:'Identity, vitality and creative expression.',Moon:'Emotional needs, habits and comfort.',Mercury:'Communication and learning.',Venus:'Affection, values and connection.',Mars:'Initiative, drive and action.',Jupiter:'Growth, learning and meaning.',Saturn:'Boundaries, responsibility and commitments.',Uranus:'Independence and experimentation.',Neptune:'Imagination and ideals.',Pluto:'Transformation and power.',Rising:'The zodiac degree rising at birth.',Midheaven:'The meridian angle associated with public life.',Chiron:'A symbolic lens on vulnerability and care.',Algol:'A fixed star; this placement does not predict harm.'};
+ const signsMeaning={Aries:'initiative and independence',Taurus:'steadiness and tangible values',Gemini:'curiosity and communication',Cancer:'care and emotional security',Leo:'creativity and self-expression',Virgo:'discernment and practical improvements',Libra:'balance and partnership',Scorpio:'depth and transformation',Sagittarius:'exploration and meaning',Capricorn:'discipline and long-term goals',Aquarius:'innovation and community',Pisces:'imagination and sensitivity'};
+ function renderWheel(chart){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 320 320');svg.setAttribute('role','img');svg.setAttribute('aria-label',chart.unknown_time?'Zodiac placement wheel, no birth houses':'Natal zodiac wheel with Whole Sign houses');
+  function add(tag,attrs,text){const x=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))x.setAttribute(k,String(v));if(text)x.textContent=text;svg.append(x);return x}
+  const first=chart.cusps?.[0]?.longitude||0;
+  const pt=(lon,r)=>{const a=(180-(lon-first))*Math.PI/180;return [160+r*Math.cos(a),160-r*Math.sin(a)]};
+  for(const r of [145,120,96,61])add('circle',{cx:160,cy:160,r,fill:'none',stroke:'#a36bb6','stroke-opacity':.6});
+  for(let i=0;i<12;i++){
+   const lon=i*30, [x1,y1]=pt(lon,61),[x2,y2]=pt(lon,145),[x3,y3]=pt(lon+15,133);
+   add('line',{x1,y1,x2,y2,stroke:'#ad7fbd','stroke-opacity':.5});
+   add('text',{x:x3,y:y3+5,fill:'#f5a8e0','font-size':15,'text-anchor':'middle'},signs[i]);
+   if(!chart.unknown_time){const [x,y]=pt(first+i*30+15,108);add('text',{x,y:y+3,fill:'#bca8d1','font-size':10,'text-anchor':'middle'},String(i+1))}
+  }
+  const visible=Object.entries(chart.bodies).filter(([n])=>n in symbols).sort((a,b)=>a[1].longitude-b[1].longitude);
+  const occupied=[];
+  for(const [name,value] of visible){
+   const [x,y]=pt(value.longitude,95);
+   const lane=occupied.filter(v=>Math.abs((v-value.longitude+540)%360-180)<15).length%3;occupied.push(value.longitude);
+   const [tx,ty]=pt(value.longitude,87-lane*15);
+   add('line',{x1:x,y1:y,x2:tx,y2:ty,stroke:'#f7a4e4','stroke-opacity':.7});
+   add('circle',{cx:x,cy:y,r:2,fill:'#ffc0ee'});
+   add('text',{x:tx,y:ty+4,fill:'#fff0fc','font-size':13,'text-anchor':'middle'},symbols[name]);
+  }
+  if(chart.angles?.rising){const [x,y]=pt(chart.angles.rising.longitude,145);add('circle',{cx:x,cy:y,r:4,fill:'#fba8e6'})}
+  add('text',{x:160,y:153,fill:'#e7b3ee','font-size':12,'text-anchor':'middle'},chart.unknown_time?'NOON REFERENCE':'WHOLE SIGN');
+  add('text',{x:160,y:169,fill:'#bca8d1','font-size':9,'text-anchor':'middle'},chart.unknown_time?'NO HOUSES':'NATAL CHART');
+  return svg;
+ }
+ function renderChart(chart){
+  result.replaceChildren();result.className='card chart-result';
+  result.append(el('h2','Your birth chart'));
+  result.append(el('p',chart.engine+' · '+chart.zodiac+(chart.ayanamsha?' · '+chart.ayanamsha:'')+' · '+(chart.house_system||'Noon reference; no houses'),'subtle'));
+  const top=el('div',undefined,'chart-overview'),wheel=el('div',undefined,'chart-wheel');wheel.append(renderWheel(chart));top.append(wheel);
+  const big=el('div',undefined,'big-three');
+  for(const [name,p] of [['Sun',chart.bodies.Sun],['Moon',chart.bodies.Moon],['Rising',chart.angles?.rising]]){
+   const box=el('div',undefined,'element');box.append(el('b',name),el('h3',p?p.sign:'Unknown birth time'),el('p',p?(name==='Moon'&&chart.unknown_time?'Reference at local noon':p.degree.toFixed(2)+'°'):'No Rising assigned','subtle'));big.append(box);
+  }
+  top.append(big);result.append(top,el('h3','Explore your placements'));
+  const table=el('table',undefined,'placement-table'),head=el('thead'),hr=el('tr');
+  ['Body / point','Zodiac degree','House'].forEach(t=>hr.append(el('th',t)));head.append(hr);table.append(head);
+  const body=el('tbody'),detail=el('div',undefined,'chart-detail notice');detail.append(el('p','Select a placement for a personal reflection.'));detail.tabIndex=-1;
+  const rows={...chart.bodies};if(chart.angles){rows.Rising=chart.angles.rising;rows.Midheaven=chart.angles.midheaven}
+  for(const [name,p] of Object.entries(rows)){
+   const row=el('tr'),cell=el('td'),b=el('button',name,'outline');b.type='button';
+   b.onclick=()=>{detail.replaceChildren(el('h3',name+' in '+p.sign),el('p',(meanings[name]||'An optional astrological point.')+' Through the symbolic lens of '+p.sign+', reflect on '+signsMeaning[p.sign]+'.'),el('p',p.house?'House '+p.house+' · '+p.degree.toFixed(2)+'°':p.degree.toFixed(2)+'°'+(chart.unknown_time?' · houses unavailable':'')),el('p',p.retrograde?'Retrograde at birth.':'Astrology is for personal reflection, not guaranteed outcomes.','subtle'));detail.focus({preventScroll:true})};
+   cell.append(b);row.append(cell,el('td',p.sign+' '+p.degree.toFixed(2)+'°'+(p.retrograde?' Rx':'')),el('td',p.house||'—'));body.append(row);
+  }
+  table.append(body);result.append(table,detail);
+  if(chart.moon_day_range)result.append(el('p','Moon across birth day: '+chart.moon_day_range.map(x=>x.sign+' '+x.degree.toFixed(2)+'°').join(' → '),'notice'));
+  for(const line of [...(chart.warnings||[]),...(chart.unavailable||[]).map(x=>x.name+': '+x.reason)])result.append(el('p',line,'notice'));
+  if(chart.aspects?.length){const aspects=el('details');aspects.append(el('summary','Major natal aspects ('+chart.aspects.length+')'));for(const a of chart.aspects)aspects.append(el('p',a.a+' '+a.aspect+' '+a.b+' · orb '+a.orb.toFixed(2)+'°'));result.append(aspects)}
+ }
+ function invalidate(){
+  if(restoring)return;
+  chartSeq++;chartController?.abort();setBusy(false);
+  if(profile.get()){profile.clear();say('Birth details changed. Calculate again to update your chart.')}
+  result.replaceChildren();result.className='chart-result';
+ }
+ function restore(){
+  const p=profile.get();
+  if(!p)return;
+  restoring=true;
+  selected=p.place;city.value=p.place.label;
+  for(const [name,value] of Object.entries({name:p.nickname,date:p.birthInput.date,time:p.birthInput.time,tradition:p.birthInput.tradition}))if(value!==null&&value!==undefined)$('[name="'+name+'"]').value=value;
+  $('#unknown').checked=p.birthInput.unknown_time;$('#unknown').dispatchEvent(new Event('change'));
+  if(p.birthInput.fold!==undefined){fold.value=String(p.birthInput.fold);foldLabel.hidden=false}
+  form.querySelectorAll('[name=points]').forEach(x=>x.checked=(p.birthInput.points||[]).includes(x.value));
+  $('[name=consent]').checked=true;cityMessage.textContent='Selected '+selected.label+' · '+selected.timezone;
+  renderChart(p.chart);say('Saved chart restored on this device.');restoring=false;
+ }
+ async function check(){
+  if(!base){setEngine(false,'Chart calculation is awaiting the verified production API. You can still explore general guidance; no positions are guessed.');return;}
+  try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(8000)}),data=await r.json();
+   if(!r.ok||!data.enabled||!data.locations_configured)throw Error();
+   setEngine(true,'Chart calculations use the configured Swiss Ephemeris service. Your name is never sent to the calculation API.');
+  }catch{setEngine(false,'Calculation service is temporarily unavailable. Your saved chart is still accessible. Please retry.');}
+ }
+ const retry=el('button','Retry engine connection','outline');retry.type='button';retry.onclick=check;notice.after(retry);retry.hidden=!base;
+ function closeList(){list.replaceChildren();city.setAttribute('aria-expanded','false')}
+ city.addEventListener('input',()=>{
+  selected=null;closeList();clearTimeout(timer);lookupController?.abort();const id=++seq,q=city.value.trim();
+  if(q.length<3){cityMessage.textContent='Type at least three letters.';return}
+  if(!engineReady){cityMessage.textContent='City lookup is unavailable until the chart service connects.';return}
+  timer=setTimeout(async()=>{
+   lookupController=new AbortController();cityMessage.textContent='Searching cities…';
+   const activeLookup=lookupController;const timeout=setTimeout(()=>activeLookup.abort(),9000);
+   try{
+    const r=await fetch(base+'/api/locations?q='+encodeURIComponent(q),{signal:activeLookup.signal}),data=await r.json();
+    if(id!==seq)return;if(!r.ok)throw Error(data.error||'Location search failed.');
+    closeList();for(const place of data.results||[]){if(!place.label||!place.timezone||!Number.isFinite(place.latitude)||!Number.isFinite(place.longitude))continue;
+     const b=el('button',place.label,'outline city-option');b.type='button';b.onclick=()=>{selected=place;city.value=place.label;closeList();cityMessage.textContent='Selected '+place.label+' · '+place.timezone};list.append(b);
+    }
+    city.setAttribute('aria-expanded',String(!!list.children.length));cityMessage.textContent=list.children.length?'Select the correct city.':'No matching city found. Try another spelling.';
+   }catch(e){if(id===seq)cityMessage.textContent=e.name==='AbortError'?'City search timed out. Try again.':e.message}finally{clearTimeout(timeout)}
+  },300);
+ });
+ city.addEventListener('keydown',e=>{if(e.key==='ArrowDown'&&list.firstElementChild){e.preventDefault();list.firstElementChild.focus()}if(e.key==='Escape')closeList()});
+ list.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const dir=e.key==='ArrowDown'?'nextElementSibling':'previousElementSibling';(document.activeElement[dir]||city).focus()}if(e.key==='Escape'){closeList();city.focus()}});
+ form.addEventListener('input',e=>{if(e.target.name!=='consent')invalidate()});form.addEventListener('change',e=>{if(e.target.name!=='consent')invalidate()});
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();e.stopImmediatePropagation();
+  if(!engineReady){say('Chart engine unavailable. Try again after the service reconnects.',true);return}
+  if(!form.reportValidity())return;
+  if(!selected||selected.label!==city.value){cityMessage.textContent='Select a city suggestion before calculating.';city.focus();return}
+  const f=new FormData(form),unknown=$('#unknown').checked;
+  const payload={date:f.get('date'),time:unknown?null:f.get('time'),latitude:selected.latitude,longitude:selected.longitude,timezone:selected.timezone,tradition:f.get('tradition'),unknown_time:unknown,house_system:'W',points:f.getAll('points')};
+  if(!unknown&&fold.value!=='')payload.fold=Number(fold.value);
+  const id=++chartSeq;chartController=new AbortController();const c=chartController,timeout=setTimeout(()=>c.abort(),20000);
+  setBusy(true);say('Calculating your chart…');
+  try{
+   const r=await fetch(base+'/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:c.signal}),chart=await r.json();
+   if(id!==chartSeq)return;if(!r.ok){if(chart.code==='ambiguous_local_time'){foldLabel.hidden=false;fold.focus()}throw Error(chart.error||'Chart calculation failed.')}
+   if(!chart.bodies?.Sun||!chart.bodies?.Moon||!Array.isArray(chart.cusps))throw Error('Calculation response was incomplete. No chart was saved.');
+   renderChart(chart);
+   const saved=profile.save({chart,birthInput:payload,place:selected,nickname:f.get('name')||'',savedAt:new Date().toISOString()});
+   say(saved?'Chart saved. Your dashboard and movement guidance now use your natal placements.':'Chart calculated for this session; browser storage is unavailable.');
+  }catch(e){if(id===chartSeq)say(e.name==='AbortError'?'Calculation timed out. Try again.':e.message,true)}
+  finally{clearTimeout(timeout);if(id===chartSeq)setBusy(false)}
+ },true);
+ $('#delete-data').addEventListener('click',e=>{
+  e.stopImmediatePropagation();
+  if(!confirm('Delete your birth chart, birth details and chart-based progress from this device?'))return;
+  selected=null;seq++;lookupController?.abort();clearTimeout(timer);closeList();profile.clear();
+  restoring=true;form.reset();$('#unknown').dispatchEvent(new Event('change'));restoring=false;foldLabel.hidden=true;fold.value='';invalidate();say('Birth chart and related details deleted from this device.');cityMessage.textContent='Choose the matching city and country.';
+ },true);
+ restore();setBusy(false);check();
 })();
