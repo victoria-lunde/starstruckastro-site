@@ -1,13 +1,9 @@
-/* Shared, versioned device-local birth profile. No cloud account or Human Design calculation. */
+/* Account-scoped cloud birth profile. No anonymous or cross-user chart cache. */
 (()=>{
- const key='ss-birth-profile-v1', legacy=['ss-calculated-chart','ss-birth-input','ss-profile'];
- const pages=['dashboard','insights','movement','human-design'];
- let profile=null;
- const read=()=>{try{
-  const value=JSON.parse(localStorage.getItem(key)||'null');
-  return value?.chart?.bodies?.Sun&&value?.birthInput&&value?.place?.label?value:null;
- }catch{return null}};
+ const pages=['dashboard','insights','movement','human-design','transits'];
+ let profile=null,client=null,account=null,ready=false,revision=0;
  const copy=v=>JSON.parse(JSON.stringify(v));
+ const valid=p=>Boolean(p?.chart?.bodies?.Sun&&p?.birthInput&&p?.place?.label);
  function sync(){
   const chart=profile?.chart;
   const selects=document.querySelectorAll('#strategy-placements select');
@@ -16,38 +12,53 @@
    houses.forEach((house,i)=>{if(selects[i])selects[i].value=chart.cusps?.[house-1]?.sign||''});
    ['Mars','Venus','Jupiter','Saturn'].forEach((name,i)=>{if(selects[11+i])selects[11+i].value=chart.bodies?.[name]?.sign||''});
   }
-  selects.forEach(s=>{s.disabled=!!chart;if(chart)s.dispatchEvent(new Event('change'))});
+  selects.forEach(s=>{s.disabled=!!chart;if(chart)s.dispatchEvent(new Event('change'));else s.value=''});
   const details=document.querySelector('#strategy-placements')?.closest('details');
   if(details)details.hidden=!!chart;
   for(const id of pages){
    const page=document.getElementById(id);if(!page)continue;
    let status=page.querySelector('[data-birth-profile-status]');
    if(!status){status=document.createElement('p');status.dataset.birthProfileStatus='';status.className='notice';page.prepend(status)}
-   status.textContent=id==='human-design'
-    ? (chart?'Your birth details are ready. Human Design needs a separate calculation engine.':'Create your birth chart to save your birth details for future Human Design support.')
-    : (chart?'Personalized using your saved natal chart'+(chart.unknown_time?' · time unknown; no houses or Rising.':'.'):'Create your birth chart to personalize this space. Until then, guidance is general.');
+   status.textContent=id==='human-design'?'Human Design will be added in a later release.'
+    :(chart?'Your saved birth chart is active'+(chart.unknown_time?' · time unknown; no houses or Rising.':'.'):'Create your birth chart once to personalize your account.');
   }
   window.dispatchEvent(new CustomEvent('starstruck:profile-updated',{detail:window.StarstruckBirthProfile.get()}));
  }
- function clear(){
-  profile=null;
-  try{[key,...legacy,'ss-strategy'].forEach(k=>localStorage.removeItem(k))}catch{}
+ function disconnect(){
+  revision++;client=null;account=null;ready=false;profile=null;
   document.getElementById('strategy-clear')?.click();
-  const selects=document.querySelectorAll('#strategy-placements select');
-  selects.forEach(s=>{s.disabled=false;s.value=''});
-  try{localStorage.removeItem('ss-strategy')}catch{}
+  document.getElementById('reflection') && (document.getElementById('reflection').value='');
   sync();
  }
+ async function connect(supabase,user){
+  disconnect();
+  const version=revision;
+  client=supabase;account=user;
+  const {data,error}=await client.from('birth_profiles').select('profile').eq('user_id',user.id).maybeSingle();
+  if(version!==revision)throw Error('Account changed.');
+  if(error){disconnect();throw Error('Your saved chart could not be loaded. Please retry.')}
+  if(data?.profile&&!valid(data.profile)){disconnect();throw Error('Your saved chart has an incompatible format. Contact support before replacing it.')}
+  profile=data?.profile?copy(data.profile):null;ready=true;sync();return copy(profile);
+ }
+ async function save(value){
+  if(!client||!account||!ready||!valid(value))throw Error('Sign in and calculate a valid chart first.');
+  const v=revision,userId=account.id;
+  const {error}=await client.from('birth_profiles').upsert({user_id:userId,profile:copy(value),updated_at:new Date().toISOString()},{onConflict:'user_id'});
+  if(v!==revision)throw Error('Account changed. Chart results were not displayed.');
+  if(error)throw Error('Your chart was calculated, but could not be saved to your account. Please retry.');
+  profile=copy(value);sync();return true;
+ }
+ async function remove(){
+  if(!client||!account||!ready)throw Error('Sign in to delete your chart.');
+  const v=revision;const {error}=await client.from('birth_profiles').delete().eq('user_id',account.id);
+  if(v!==revision)throw Error('Account changed.');
+  if(error)throw Error('Your chart could not be deleted. Please retry.');
+  profile=null;document.getElementById('strategy-clear')?.click();sync();
+ }
  window.StarstruckBirthProfile=Object.freeze({
-  get:()=>copy(profile),
-  getHumanDesignInput:()=>profile?copy(profile.birthInput):null,
-  save(value){
-   profile=copy(value);let stored=true;
-   try{localStorage.setItem(key,JSON.stringify(profile));legacy.forEach(k=>localStorage.removeItem(k))}catch{stored=false}
-   sync();return stored;
-  },
-  clear
+  get:()=>copy(profile),getHumanDesignInput:()=>profile?copy(profile.birthInput):null,
+  getAccountId:()=>account?.id||null,isReady:()=>ready,
+  connect,disconnect,save,remove
  });
- addEventListener('storage',e=>{if(e.key===key||e.key===null){profile=read();sync()}});
- profile=read();sync();
+ sync();
 })();

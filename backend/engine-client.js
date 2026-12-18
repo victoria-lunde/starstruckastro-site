@@ -90,27 +90,27 @@
  function invalidate(){
   if(restoring)return;
   chartSeq++;chartController?.abort();setBusy(false);
-  if(profile.get()){profile.clear();say('Birth details changed. Calculate again to update your chart.')}
+  if(profile.get())say('Editing birth details. Your existing saved chart remains active until a new chart is calculated and saved.');
   result.replaceChildren();result.className='chart-result';
  }
  function restore(){
   const p=profile.get();
-  if(!p)return;
+  if(!p){restoring=true;selected=null;form.reset();$('#unknown').dispatchEvent(new Event('change'));foldLabel.hidden=true;fold.value='';cityMessage.textContent='Choose the matching city and country.';restoring=false;result.replaceChildren();result.className='chart-result';say('');return;}
   restoring=true;
   selected=p.place;city.value=p.place.label;
   for(const [name,value] of Object.entries({name:p.nickname,date:p.birthInput.date,time:p.birthInput.time,tradition:p.birthInput.tradition}))if(value!==null&&value!==undefined)$('[name="'+name+'"]').value=value;
   $('#unknown').checked=p.birthInput.unknown_time;$('#unknown').dispatchEvent(new Event('change'));
-  if(p.birthInput.fold!==undefined){fold.value=String(p.birthInput.fold);foldLabel.hidden=false}
+  foldLabel.hidden=p.birthInput.fold===undefined;fold.value=p.birthInput.fold===undefined?'':String(p.birthInput.fold);
   form.querySelectorAll('[name=points]').forEach(x=>x.checked=(p.birthInput.points||[]).includes(x.value));
   $('[name=consent]').checked=true;cityMessage.textContent='Selected '+selected.label+' · '+selected.timezone;
-  renderChart(p.chart);say('Saved chart restored on this device.');restoring=false;
+  renderChart(p.chart);say('Your saved chart is active in your account.');restoring=false;
  }
  async function check(){
   if(!base){setEngine(false,'Chart calculation is awaiting the verified production API. You can still explore general guidance; no positions are guessed.');return;}
   try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(8000)}),data=await r.json();
    if(!r.ok||!data.enabled||!data.locations_configured)throw Error();
    setEngine(true,'Chart calculations use the configured Swiss Ephemeris service. Your name is never sent to the calculation API.');
-  }catch{setEngine(false,'Calculation service is temporarily unavailable. Your saved chart is still accessible. Please retry.');}
+  }catch{setEngine(false,'Calculation service is temporarily unavailable. Your saved chart remains available after sign-in. Please retry.');}
  }
  const retry=el('button','Retry engine connection','outline');retry.type='button';retry.onclick=check;notice.after(retry);retry.hidden=!base;
  function closeList(){list.replaceChildren();city.setAttribute('aria-expanded','false')}
@@ -136,6 +136,7 @@
  form.addEventListener('input',e=>{if(e.target.name!=='consent')invalidate()});form.addEventListener('change',e=>{if(e.target.name!=='consent')invalidate()});
  form.addEventListener('submit',async e=>{
   e.preventDefault();e.stopImmediatePropagation();
+  if(!profile.isReady()){say('Sign in to save your chart to your account.',true);return}
   if(!engineReady){say('Chart engine unavailable. Try again after the service reconnects.',true);return}
   if(!form.reportValidity())return;
   if(!selected||selected.label!==city.value){cityMessage.textContent='Select a city suggestion before calculating.';city.focus();return}
@@ -148,17 +149,22 @@
    const r=await fetch(base+'/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:c.signal}),chart=await r.json();
    if(id!==chartSeq)return;if(!r.ok){if(chart.code==='ambiguous_local_time'){foldLabel.hidden=false;fold.focus()}throw Error(chart.error||'Chart calculation failed.')}
    if(!chart.bodies?.Sun||!chart.bodies?.Moon||!Array.isArray(chart.cusps))throw Error('Calculation response was incomplete. No chart was saved.');
-   renderChart(chart);
-   const saved=profile.save({chart,birthInput:payload,place:selected,nickname:f.get('name')||'',savedAt:new Date().toISOString()});
-   say(saved?'Chart saved. Your dashboard and movement guidance now use your natal placements.':'Chart calculated for this session; browser storage is unavailable.');
+   await profile.save({chart,birthInput:payload,place:selected,nickname:f.get('name')||'',savedAt:new Date().toISOString()});
+   if(id!==chartSeq)return;
+   renderChart(chart);say('Chart saved to your account. MY SPACE now uses your natal placements.');
   }catch(e){if(id===chartSeq)say(e.name==='AbortError'?'Calculation timed out. Try again.':e.message,true)}
   finally{clearTimeout(timeout);if(id===chartSeq)setBusy(false)}
  },true);
- $('#delete-data').addEventListener('click',e=>{
+ $('#delete-data').addEventListener('click',async e=>{
   e.stopImmediatePropagation();
-  if(!confirm('Delete your birth chart, birth details and chart-based progress from this device?'))return;
-  selected=null;seq++;lookupController?.abort();clearTimeout(timer);closeList();profile.clear();
-  restoring=true;form.reset();$('#unknown').dispatchEvent(new Event('change'));restoring=false;foldLabel.hidden=true;fold.value='';invalidate();say('Birth chart and related details deleted from this device.');cityMessage.textContent='Choose the matching city and country.';
+  if(!confirm('Permanently delete your saved birth chart and birth details from your Starstruck account?'))return;
+  try{await profile.remove()}catch(e){say(e.message,true);return}
+  selected=null;seq++;lookupController?.abort();clearTimeout(timer);closeList();
+  restoring=true;form.reset();$('#unknown').dispatchEvent(new Event('change'));restoring=false;foldLabel.hidden=true;fold.value='';invalidate();say('Birth chart and related details deleted from your account.');cityMessage.textContent='Choose the matching city and country.';
  },true);
+ addEventListener('starstruck:profile-updated',()=>{
+  if(!profile.isReady()){chartSeq++;seq++;chartController?.abort();lookupController?.abort();clearTimeout(timer);closeList();setBusy(false)}
+  restore();
+ });
  restore();setBusy(false);check();
 })();

@@ -31,6 +31,8 @@ def download(url,destination):
 def install(directory,asteroids=False):
     directory.mkdir(parents=True,exist_ok=True)
     manifest=[]
+    notice=download(f'https://raw.githubusercontent.com/aloistr/swisseph/{REVISION}/LICENSE',directory/'SWISSEPH-LICENSE.txt')
+    manifest.append(notice)
     for name in CORE:
         manifest.append(download(f'https://raw.githubusercontent.com/aloistr/swisseph/{REVISION}/ephe/{name}',directory/name))
     if asteroids:

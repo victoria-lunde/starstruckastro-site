@@ -28,7 +28,7 @@ Frontend integration: copy `birth-profile.js` and `engine-client.js` to the depl
 
 The Dockerfile runs on a Python/Docker-capable host. Static Cloudflare Pages cannot execute this Python service. Provide the above secrets through hosting environment settings, mount the ephemeris data, configure TLS and edge rate limits, then set the frontend `chart-api-base` meta tag to the HTTPS service origin. Never add an API secret to frontend HTML.
 
-Before enabling public traffic, enforce edge rate limits on `/api/chart` and `/api/locations`, reject oversized bodies at the proxy, avoid logging birth details, set resource/time limits, and inspect hosting retention/privacy settings. The app does not create accounts or a database.
+Before enabling public traffic, enforce edge rate limits on `/api/chart` and `/api/locations`, reject oversized bodies at the proxy, avoid logging birth details, set resource/time limits, and inspect hosting retention/privacy settings. The frontend uses Supabase Auth and a private birth_profiles table; the Render API does not manage accounts or store birth profiles.
 
 ## API
 
@@ -44,4 +44,17 @@ Unknown times use local noon only as a reference, omit houses, angles, Fortune a
 
 Compare tropical and Lahiri positions, Rising/MC, day/night Fortune, every selected asteroid, and Algol against independent reference charts over the supported date range. Check real Geoapify responses, HTTP endpoint behavior, deployed CORS, input rate limits, and real browser submission. Local arithmetic tests do not prove ephemeris accuracy.
 
-`birth-profile.js` exposes a read-only `StarstruckBirthProfile.get()` snapshot for Personal Insights and Movement, plus `getHumanDesignInput()` for a future Human Design provider. A calculated astrology chart does not establish Human Design results. Input edits clear all derived placement controls, deletion clears the shared profile, and storage events sync tabs. Daily energy, capacity, available time, and movement preference remain user choices.
+`birth-profile.js` exposes a read-only `StarstruckBirthProfile.get()` snapshot for Personal Insights and Movement, plus `getHumanDesignInput()` for a future Human Design provider. A calculated astrology chart does not establish Human Design results. Input edits retain the saved profile until a new authenticated cloud save succeeds; deletion clears it. Signing out clears chart data from the page. Daily energy, capacity, available time, and movement preference remain user choices.
+
+## AGPL beta source access
+
+The owner selected AGPL v3 for the covered beta. See `COPYING`,
+`LICENSE-MIT-2026` and `SOURCE-CODE.md`. `render.yaml` selects
+`SWISSEPH_LICENSE_MODE=agpl` but deliberately leaves `ENGINE_ENABLED=false`.
+
+The service's `/source` endpoint redirects to the corresponding-source archive
+at the exact deployed commit, using Render's `RENDER_GIT_COMMIT` or a verified
+`SOURCE_COMMIT` on a non-Render deployment. The service refuses AGPL calculation
+requests if the commit is missing or malformed. Verify actual archive contents,
+dependency/license notices, ephemeris accuracy, CORS and rate limits before
+public activation.

@@ -1,11 +1,11 @@
 /* Date-specific snapshot: real current transit positions and orb, or no result. */
 (()=>{
  const profile=window.StarstruckBirthProfile;
- const space=document.getElementById('dashboard');if(!profile||!space)return;
+ const space=document.getElementById('transit-reading');if(!profile||!space)return;
  const get=s=>document.querySelector(s), make=(tag,t,cls)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;if(cls)n.className=cls;return n};
  const card=make('article',undefined,'card current-sky'),title=make('h2','Your sky today'),copy=make('p','Create your birth chart to see current transits.','subtle'),output=make('div'),button=make('button','Refresh current sky','outline');
  output.setAttribute('aria-live','polite');button.type='button';button.disabled=true;
- card.append(title,copy,button,output);space.querySelector('.strategy-lab')?.before(card);
+ card.append(title,copy,button,output);space.append(card);
  let request,seq=0,loadedFor=null;
  const base=document.querySelector('meta[name="chart-api-base"]')?.content?.replace(/\/$/,'');
  const aspectMeaning={conjunction:'a shared focus to notice',sextile:'a supportive possibility to explore',square:'a tension to reflect on',trine:'a pattern that may feel familiar',opposition:'two perspectives to balance'};
@@ -33,7 +33,7 @@
  function sync(){
   const p=profile.get();seq++;request?.abort();button.disabled=!p;
   if(!p){loadedFor=null;output.replaceChildren();copy.textContent='Create your birth chart to see current transits.';return}
-  if(loadedFor!==p.savedAt){output.replaceChildren();copy.textContent='See current planetary positions and their strongest aspects to your natal chart.';loadedFor=null;}
+  if(loadedFor!==p.savedAt){output.replaceChildren();copy.textContent='See current planetary positions and their strongest aspects to your natal chart.';loadedFor=null;refresh();}
  }
  button.onclick=refresh;addEventListener('starstruck:profile-updated',sync);sync();
 })();
