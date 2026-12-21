@@ -9,7 +9,7 @@ services:
       - key: ENGINE_ENABLED
         value: "false"
       - key: SWISSEPH_LICENSE_MODE
-        sync: false
+        value: agpl
       - key: GEOAPIFY_API_KEY
         sync: false
       - key: EPHEMERIS_PATH
