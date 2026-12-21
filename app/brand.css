@@ -1,0 +1,69 @@
+/* Starstruck Astro brand standard — December 2026. Keep approved artwork intact. */
+:root{--brand-pink:#FF55BE;--brand-black:#000;--brand-white:#fff;--deep-pink:#A8007C;--cosmic-lilac:#C99BFF;--bg:#080808;--surface:#141317;--surface-raised:#211C25;--input-bg:#0B0B0D;--text:#fff;--text-muted:#BDB7C4;--border:#39303C;--input-border:#716475;--primary:#FF55BE;--on-primary:#000;--accent-text:#FF71CE;--selected-bg:#2A1626;--focus:#FF71CE;--premium-lock:#D291BF;--premium-bg:#281C29;--disabled-bg:#211F23;--disabled-text:#8E8591;--ink:var(--text);--muted:var(--text-muted);--line:var(--border);--green:var(--accent-text);--gold:var(--accent-text);color-scheme:dark}
+body{background:var(--bg);color:var(--text);font:16px/1.55 "Outfit",system-ui,sans-serif}
+body:before,body:after,.solar-scene{display:none!important}
+.app{grid-template-columns:224px minmax(0,1fr)}
+aside{background:#0B0B0D;border-right:1px solid var(--border);padding:30px 22px;gap:18px}
+main{max-width:1260px;padding:0 44px 36px}
+.logo{display:block;max-width:180px}
+nav{gap:6px}
+nav button{color:var(--text-muted);font:600 13px "Outfit",sans-serif;letter-spacing:.08em;padding:13px 10px;min-height:48px;border:1px solid transparent;white-space:nowrap}
+nav button.active{background:var(--selected-bg);color:var(--accent-text);border-color:#73365d}
+nav button:hover{color:#fff;background:var(--surface-raised)}
+nav button.active span,.spark{color:var(--brand-pink)}
+.aside-note,.account{font:400 13px/1.55 "Outfit",sans-serif;color:var(--text-muted);border-color:var(--border)}
+.avatar{background:var(--selected-bg);color:var(--accent-text)}
+.top{border-color:var(--border);font-size:12px;letter-spacing:.08em}
+.pill{background:transparent;color:var(--accent-text);border:1px solid var(--border);font-weight:600}
+h1,h2,h3{font-family:"Quicksand",system-ui,sans-serif;font-weight:700;line-height:1.2;color:var(--text);text-shadow:none}
+h1{font-size:32px;letter-spacing:-.02em}h2{font-size:24px}h3{font-size:19px}
+.home-intro h1{font-size:48px;margin:4px 0 8px}
+p,.subtle,.reading-body{color:var(--text-muted);line-height:1.6}
+p,.reading-body{font-size:16px}.subtle{font-size:13px}
+.card,.hero,.auth-card,.element,.dashboard-big-three>div,.daily-sky-summary{background:var(--surface);border:1px solid var(--border);box-shadow:none;color:var(--text);border-radius:12px}
+.card{padding:24px}.hero{background:#141317}.hero h2{color:#fff;text-shadow:none}.hero p{color:var(--text-muted)}.orb{background:transparent}.orb svg{color:var(--cosmic-lilac)}
+.primary,.primary:hover{background:var(--primary);color:var(--on-primary);border:1px solid var(--primary);box-shadow:none;font-weight:600}
+.primary:hover{background:#FF71CE;border-color:#FF71CE}
+.outline,.outline:hover{background:transparent;color:var(--accent-text);border:1px solid var(--input-border);box-shadow:none}
+.outline:hover{background:var(--selected-bg)}
+button,input,select,summary{font-family:"Outfit",sans-serif}
+button.primary,button.outline{font-size:14px;min-height:44px;border-radius:8px}
+button:disabled{background:var(--disabled-bg);color:var(--disabled-text);border-color:var(--border);cursor:not-allowed;opacity:1}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+input:not([type=checkbox]),select,textarea,.auth-card input,#birth-form input:not([type=checkbox]),#birth-form select{background:var(--input-bg);color:var(--text);border:1px solid var(--input-border);font-size:16px;border-radius:8px;min-height:44px;padding:10px 12px}
+input[type=checkbox]{accent-color:var(--primary);width:18px;height:18px;flex-shrink:0}
+label{color:var(--text);font-size:14px}.form-grid>label{min-width:0}
+.small-label,.tag,.orb-tag{color:var(--accent-text);font-weight:600;font-size:12px;letter-spacing:.08em}
+.notice,.prompt,.icon{background:var(--selected-bg);border-color:var(--border);color:var(--text-muted)}
+.prompt p,.element p{color:var(--text-muted)}.notice a,.source-notice a{color:var(--accent-text)}
+.topics button{background:var(--input-bg);color:var(--text-muted);border:1px solid var(--input-border);font-size:13px;min-height:40px}
+.topics button.active,.tabs button.active{background:var(--primary);color:#000;border:1px solid var(--primary)}
+.period,.divider,.footer,.placement-table td,.placement-table th{border-color:var(--border)}
+.placement-table th,.reading-preferences summary,.chart-result summary{color:var(--accent-text)}
+.auth-card h1{color:var(--text)}.auth-card .notice,.auth-screen{background:var(--bg)}.auth-card .notice{border:1px solid var(--border)}
+.chart-error{color:#FF849C}.dashboard-big-three span{color:var(--accent-text)}.dashboard-big-three strong{color:#fff}
+.collective-message{border-left:4px solid var(--primary);padding:28px 24px}.collective-message h2{margin-top:12px;font-size:30px}.collective-message p{max-width:850px}
+.location-context,.collective-chart,.collective-transits,.personal-home-cta{margin-top:20px}
+.location-heading,.personal-home-cta{display:flex;gap:16px;align-items:center;justify-content:space-between}.location-heading>div,.personal-home-cta>div{min-width:0;flex:1}.location-heading button{flex-shrink:0}
+.location-context summary,.point-guide summary{font-size:13px;color:var(--accent-text);cursor:pointer;font-weight:600;margin:14px 0;letter-spacing:.04em}
+.location-fields{max-width:560px;display:grid;gap:8px}.location-fields label,.point-tools label{display:grid;gap:6px}.location-fields input{width:100%}.location-fields .chart-actions{margin:10px 0}
+.collective-chart .section-head{margin:0 0 16px;gap:10px}.collective-chart-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+#collective-placements{min-width:0}.collective-chart-grid .placement-table{font:500 13px "DM Sans",sans-serif;font-variant-numeric:tabular-nums;color:var(--text)}.collective-chart-grid .chart-wheel svg{max-width:360px}
+.collective-aspect{margin:10px 0}.collective-aspect h3{font-size:17px}
+.point-tools{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0 12px}.point-tools .chart-actions{grid-column:1/-1;margin:0}.point-tools #point-count{grid-column:1/-1;margin:0}
+.point-catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin:12px 0}
+.point-catalog .point-option{display:flex;gap:10px;align-items:start;background:var(--input-bg);border:1px solid var(--border);padding:12px;border-radius:8px;min-width:0;min-height:65px}
+.point-option span{min-width:0}.point-option strong{display:block;font-size:14px;overflow-wrap:anywhere}.point-option small{display:block;color:var(--text-muted);font-size:12px;margin-top:3px}
+[hidden]{display:none!important}
+@media(max-width:1000px){.app{grid-template-columns:185px minmax(0,1fr)}aside{padding:24px 14px}main{padding:0 24px 30px}nav button{font-size:12px;letter-spacing:.045em}}
+@media(max-width:740px){.app{display:block}aside{position:static;width:100%;height:auto;padding:13px 14px;gap:8px;border-right:0;border-bottom:1px solid var(--border)}.logo{max-width:148px}nav{display:flex;overflow-x:auto;max-width:100%;gap:4px}nav button{white-space:nowrap;min-height:44px;padding:10px 12px}nav button span{display:none}.account{display:flex;align-items:center;gap:8px;font-size:12px}.account #auth-signout{width:auto;margin:0 0 0 auto}.top{height:46px}main{padding:0 14px 24px}.intro{margin:22px 0 18px;align-items:start}.home-intro h1{font-size:34px}h1{font-size:28px}h2{font-size:22px}.card{padding:18px}.collective-message h2{font-size:25px}.location-heading,.personal-home-cta{flex-wrap:wrap;align-items:start}.location-heading>div,.personal-home-cta>div{flex-basis:100%}.collective-chart-grid{grid-template-columns:1fr}.point-tools{grid-template-columns:1fr}.point-catalog{grid-template-columns:1fr 1fr}.point-catalog .point-option{padding:9px;gap:7px}.hero-copy{padding:21px}.orb{display:none}.section-head{flex-wrap:wrap}.collective-chart .section-head{flex-direction:column;align-items:flex-start}.reading-body,p{font-size:16px}.subtle{font-size:13px}.source-notice{overflow-wrap:anywhere}}
+@media(max-width:360px){.point-catalog{grid-template-columns:1fr}}
+.card h2,.section-head h2,.hero h2{color:var(--text)}.hero .small-label,.prompt .small-label{color:var(--accent-text)}.logo{margin:0}.orb svg,.brand-star,.letter-star{filter:none}.topics button.active,.topics button:hover,.prompt,.icon,.outline:hover{box-shadow:none}.element:nth-child(n){border-color:var(--border)}.element:nth-child(n) b{color:var(--text)}.auth-wordmark{margin:0 auto 24px}.collective-chart .notice{overflow-wrap:anywhere}
+
+/* Human Design is a phase-two preview, not a purchasable feature. */
+nav button.phase-locked{display:flex;align-items:center;gap:10px;color:var(--text-muted)}
+.hd-lock{color:var(--premium-lock);flex-shrink:0;vertical-align:middle}
+nav button.phase-locked.active{color:var(--text);border-color:var(--premium-lock);background:var(--premium-bg)}
+.phase-status{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--premium-lock);border-radius:7px;color:var(--premium-lock);font-size:11px;font-weight:600;letter-spacing:.045em;padding:8px 10px;white-space:nowrap}
+.hd-preview{max-width:760px;padding:32px}.hd-preview-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:var(--premium-bg);margin-bottom:18px}.hd-preview-icon .hd-lock{width:24px;height:24px}.hd-preview h2{margin-bottom:8px}.hd-preview p{max-width:600px;margin:12px 0}.hd-preview button{margin-top:18px}
+@media(max-width:740px){nav button.phase-locked{gap:6px}.hd-preview{padding:20px}.phase-status{font-size:10px;gap:4px;padding:6px 8px}}

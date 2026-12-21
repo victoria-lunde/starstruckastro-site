@@ -8,7 +8,8 @@ from urllib.request import Request, urlopen
 from fastapi import FastAPI, Request as WebRequest
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
-from chart_engine import calculate, current_transits, ChartError
+from chart_engine import calculate, current_transits, collective_daily, validate_coordinates, ChartError
+from zoneinfo import ZoneInfo
 
 app=FastAPI(title='Starstruck Chart Engine',docs_url=None,redoc_url=None,openapi_url=None)
 origins=[o.strip() for o in os.getenv('ALLOWED_ORIGINS','https://starstruckastro.com,https://www.starstruckastro.com,https://starstruckastro-site.pages.dev').split(',') if o.strip()]
@@ -109,3 +110,46 @@ async def chart(request:WebRequest):
 @app.post('/api/transits')
 async def transits(request:WebRequest):
     return await calculate_request(request, current_transits)
+
+
+@app.post('/api/collective')
+async def collective(request:WebRequest):
+    return await calculate_request(request,collective_daily)
+
+
+@app.post('/api/location-context')
+async def location_context(request:WebRequest):
+    # Use an approximate city-level lookup only after a user's explicit request.
+    # Coordinates are in the POST body, rounded before third-party transmission;
+    # never return a street address or retain a current location record.
+    raw=bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw)>2048:return JSONResponse({'error':'Request too large.'},status_code=413)
+    try:
+        payload=json.loads(raw)
+        if not isinstance(payload,dict):raise ValueError()
+        lat,lon=validate_coordinates(payload)
+        lat,lon=round(lat,2),round(lon,2)
+    except (ValueError,TypeError,UnicodeError):
+        return JSONResponse({'error':'Approximate location coordinates are invalid.'},status_code=400)
+    key=os.getenv('GEOAPIFY_API_KEY')
+    if not key:return JSONResponse({'error':'City lookup is not configured. Select a city manually.'},status_code=503)
+    def reverse():
+        query=urlencode({'lat':lat,'lon':lon,'type':'city','format':'json','limit':1,'apiKey':key})
+        with urlopen(Request('https://api.geoapify.com/v1/geocode/reverse?'+query,headers={'Accept':'application/json'}),timeout=8) as res:
+            data=json.load(res)
+        for p in data.get('results',[]):
+            zone=p.get('timezone',{}).get('name')
+            city=p.get('city') or p.get('name')
+            if city and zone:
+                ZoneInfo(zone)
+                label=', '.join(dict.fromkeys(str(x) for x in (city,p.get('state'),p.get('country')) if x))
+                return {'label':label,'latitude':lat,'longitude':lon,'timezone':zone}
+        return None
+    try:
+        from starlette.concurrency import run_in_threadpool
+        result=await run_in_threadpool(reverse)
+        if result:return result
+    except Exception:pass
+    return JSONResponse({'error':'Could not identify a reference city. Select one manually.'},status_code=502)

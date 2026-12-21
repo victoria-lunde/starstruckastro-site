@@ -1,5 +1,8 @@
 """HTTP contract tests with fake dependencies; not ephemeris validation."""
 import os
+import json
+from io import BytesIO
+from urllib.parse import urlparse,parse_qs
 import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
@@ -56,3 +59,23 @@ class ServiceTests(unittest.TestCase):
         r=self.client.options('/api/chart',headers={'Origin':'https://not-starstruck.example','Access-Control-Request-Method':'POST'})
         self.assertEqual(r.status_code,400)
         self.assertNotIn('access-control-allow-origin',r.headers)
+
+    def test_collective_fails_closed_when_disabled(self):
+        with patch.dict(os.environ,{'ENGINE_ENABLED':'false'}):
+            self.assertEqual(self.client.post('/api/collective',json={'timezone':'America/Chicago'}).status_code,503)
+    def test_city_lookup_validates_and_rounds_coordinates(self):
+        self.assertEqual(self.client.post('/api/location-context',json={'latitude':1}).status_code,400)
+        self.assertEqual(self.client.post('/api/location-context',content='a'*2049).status_code,413)
+        fixture={'results':[{'city':'Example City','state':'Example Region','country':'Example Country','formatted':'PRIVATE STREET MUST NOT LEAK','timezone':{'name':'America/Chicago'}}]}
+        def fake_open(request,timeout):
+            query=parse_qs(urlparse(request.full_url).query)
+            self.assertEqual(query['lat'],['33.12'])
+            self.assertEqual(query['lon'],['-97.12'])
+            self.assertEqual(query['type'],['city'])
+            return BytesIO(json.dumps(fixture).encode())
+        with patch.dict(os.environ,{'GEOAPIFY_API_KEY':'fake-test-key'}),patch('service.urlopen',fake_open):
+            r=self.client.post('/api/location-context',json={'latitude':33.123456,'longitude':-97.123456})
+            self.assertEqual(r.status_code,200)
+            self.assertEqual(r.json()['label'],'Example City, Example Region, Example Country')
+            self.assertNotIn('PRIVATE STREET',r.text)
+            self.assertEqual(r.headers['cache-control'],'no-store')

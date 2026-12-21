@@ -23,7 +23,7 @@ class ReleaseStatic(unittest.TestCase):
         for name in scripts:self.assertTrue((ROOT/name.lstrip('/')).is_file())
     def test_manifest_assets(self):
         manifest=json.loads((ROOT/'app/manifest.webmanifest').read_text())
-        self.assertEqual(manifest['start_url'],'/app/#dashboard')
+        self.assertEqual(manifest['start_url'],'/app/#home')
         for icon in manifest['icons']:self.assertTrue((ROOT/icon['src'].lstrip('/')).is_file())
     def test_agpl_notice_and_original_license(self):
         s=(ROOT/'app/index.html').read_text()
@@ -63,9 +63,23 @@ class ReleaseStatic(unittest.TestCase):
         self.assertEqual(migration.count('(select auth.uid()) = user_id'),5)
     def test_beta_navigation(self):
         s=(ROOT/'app/index.html').read_text()
-        for page in ['movement','journal','plans','human-design']:
+        for page in ['movement','journal','plans']:
             self.assertIn('hidden data-page="'+page+'"',s)
         self.assertIn('data-page="transits"',s)
+    def test_my_hd_phase_two_preview_only(self):
+        s=(ROOT/'app/index.html').read_text()
+        self.assertIn('data-page="human-design" class="phase-locked" aria-label="MY HD, locked until Phase 2"',s)
+        self.assertIn("'chart','human-design','insights'",s)
+        hd=s.split('<section id="human-design"',1)[1].split('</section>',1)[0]
+        self.assertIn('LOCKED · PHASE 2',hd)
+        self.assertIn('Coming in Phase 2.',hd)
+        self.assertNotIn('<form',hd)
+        self.assertNotIn('<input',hd)
+        self.assertNotIn('data-unavailable',hd)
+        self.assertIn('data-go="chart"',hd)
+        self.assertNotIn("'human-design'",(ROOT/'backend/birth-profile.js').read_text())
+        css=(ROOT/'app/brand.css').read_text()
+        self.assertIn('.hd-lock{color:var(--premium-lock)',css)
     def test_personal_daily_reading_and_preferences(self):
         s=(ROOT/'app/index.html').read_text()
         self.assertIn('id="dashboard-greeting"',s)
@@ -80,3 +94,35 @@ class ReleaseStatic(unittest.TestCase):
         snapshot=(ROOT/'backend/current-sky.js').read_text()
         self.assertIn("currentKey()!==accountKey",snapshot)
         self.assertIn("JSON.stringify(p.birthInput)",snapshot)
+
+    def test_collective_home_and_private_chart_are_distinct(self):
+        s=(ROOT/'app/index.html').read_text()
+        self.assertIn('data-page="home" class="active"',s)
+        self.assertIn('data-page="chart"><span>◎</span> MY ASTRO',s)
+        self.assertIn('id="home-use-location"',s)
+        self.assertIn('id="home-zone-only"',s)
+        self.assertIn('id="unknown-birth-warning"',s)
+        self.assertNotIn('value="sidereal"',s)
+        auth=(ROOT/'backend/auth.js').read_text()
+        self.assertIn("if(freshLogin||!location.hash)location.hash='home'",auth)
+        home=(ROOT/'backend/collective-home.js').read_text()
+        self.assertIn("getCurrentPosition",home)
+        self.assertNotIn("watchPosition",home)
+        self.assertNotIn("localStorage",home)
+        self.assertNotIn("birthInput",home)
+        self.assertIn("Math.round(pos.coords.latitude*100)/100",home)
+        self.assertIn("body:JSON.stringify(payload)",home)
+        self.assertIn("next===account",home)
+    def test_catalog_and_brand_assets(self):
+        s=(ROOT/'app/index.html').read_text()
+        for token in ('point-search','point-select-all','point-clear-all','point-category'):
+            self.assertIn('id="'+token+'"',s)
+        self.assertIn('/app/brand.css',s)
+        self.assertIn('/backend/point-catalog.js',s)
+        brand=(ROOT/'app/brand.css').read_text()
+        self.assertIn('#FF55BE',brand)
+        self.assertIn('#D291BF',brand)
+        public=(ROOT/'index.html').read_text()
+        self.assertIn('/assets/monochrome-muse.webp',public)
+        self.assertIn('/app/#home',public)
+        self.assertTrue((ROOT/'assets/monochrome-muse.webp').is_file())

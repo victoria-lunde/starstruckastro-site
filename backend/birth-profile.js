@@ -1,6 +1,6 @@
 /* Account-scoped cloud birth profile. No anonymous or cross-user chart cache. */
 (()=>{
- const pages=['dashboard','insights','movement','human-design','transits'];
+ const pages=['dashboard','insights','movement','transits'];
  let profile=null,client=null,account=null,ready=false,revision=0,writing=false;
  const levels=['beginner','intermediate','advanced'],topics=['Money','Love','Self','Career','Relationships','Family','Wellness'];
  const preferences=p=>({level:levels.includes(p?.preferences?.level)?p.preferences.level:'beginner',topic:topics.includes(p?.preferences?.topic)?p.preferences.topic:'Self'});
@@ -22,8 +22,7 @@
    let status=page.querySelector('[data-birth-profile-status]');
    if(!status){status=document.createElement('p');status.dataset.birthProfileStatus='';status.className='notice';page.prepend(status)}
    status.hidden=id==='dashboard';
-   status.textContent=id==='human-design'?'Human Design will be added in a later release.'
-    :(chart?'Your saved birth chart is active'+(chart.unknown_time?' · time unknown; no houses or Rising.':'.'):'Create your birth chart once to personalize your account.');
+   status.textContent=(chart?'Your saved birth chart is active'+(chart.unknown_time?' · time unknown; no houses or Rising.':'.'):'Create your birth chart once to personalize your account.');
   }
   window.dispatchEvent(new CustomEvent('starstruck:profile-updated',{detail:window.StarstruckBirthProfile.get()}));
  }

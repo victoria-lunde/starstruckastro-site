@@ -15,7 +15,7 @@
   emailForm.hidden=true;codeForm.hidden=true;retry.hidden=false;switchAccount.hidden=!client;lock(false);message(text,true);
  }
  function clearForm(){pendingEmail='';lastSend=0;emailForm.reset();codeForm.reset()}
- async function restore(){
+ async function restore(freshLogin=false){
   if(opening)return;
   opening=true;const version=++generation;
   app.hidden=true;screen.hidden=false;emailForm.hidden=true;codeForm.hidden=true;retry.hidden=true;switchAccount.hidden=true;
@@ -32,8 +32,8 @@
    if(version!==generation)return;
    currentId=data.user.id;accountEmail.textContent=data.user.email||'Signed in';clearForm();
    lock(false);screen.hidden=true;app.hidden=false;
-   if(!profile.get())location.hash='chart';
-   if(typeof show==='function')show(location.hash.slice(1)||'dashboard');
+   if(freshLogin||!location.hash)location.hash='home';
+   if(typeof show==='function')show(location.hash.slice(1)||'home');
   }catch(e){if(version===generation)unavailable(e.message||'Your account could not be opened. Please retry.')}
   finally{if(version===generation)opening=false}
  }
@@ -57,7 +57,7 @@
   try{
    const {error}=await client.auth.verifyOtp({email:pendingEmail,token,type:'email'});
    if(error)throw Error('That code was invalid or expired. Check the code or request a new one.');
-   await restore();
+   await restore(true);
   }catch(e){message(e.message,true);lock(false)}
  };
  $('#auth-resend').onclick=()=>sendCode(pendingEmail);

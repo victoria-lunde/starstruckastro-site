@@ -1,6 +1,6 @@
 """Deterministic adapter tests; these do not validate astronomical accuracy."""
 import unittest
-from chart_engine import calculate, current_transits, ChartError
+from chart_engine import calculate, current_transits, collective_daily, ChartError
 from datetime import datetime, timezone
 
 class FakeSwiss:
@@ -94,5 +94,31 @@ class PersonalizedTransitContract(unittest.TestCase):
         self.assertEqual(aspect['phase'],'separating')
         unknown=current_transits({**payload,'unknown_time':True},MotionSwiss(),'/unused',now)
         self.assertTrue(all(a['natal']!='Moon' and a['natal_house'] is None and a['transit_house'] is None for a in unknown['aspects']))
+
+
+
+class CollectiveDailyContract(unittest.TestCase):
+    def test_noon_reference_uses_local_calendar_day(self):
+        instant=datetime(2027,1,8,2,tzinfo=timezone.utc)
+        chicago=collective_daily({'timezone':'America/Chicago'},FakeSwiss(),'/unused',instant)
+        tokyo=collective_daily({'timezone':'Asia/Tokyo'},FakeSwiss(),'/unused',instant)
+        self.assertEqual(chicago['local_date'],'2027-01-07')
+        self.assertEqual(chicago['reference_utc'],'2027-01-07T18:00:00+00:00')
+        self.assertEqual(tokyo['local_date'],'2027-01-08')
+        self.assertEqual(tokyo['reference_utc'],'2027-01-08T03:00:00+00:00')
+        self.assertEqual(chicago['zodiac'],'tropical')
+        self.assertFalse(chicago['cusps'])
+        self.assertIsNone(chicago['angles'])
+        self.assertTrue(all(x['house'] is None for x in chicago['bodies'].values()))
+    def test_coordinate_context_supplies_houses(self):
+        c=collective_daily({'timezone':'America/Chicago','latitude':32.5,'longitude':-97},FakeSwiss(),'/unused',datetime(2027,7,8,2,tzinfo=timezone.utc))
+        self.assertEqual(c['reference_utc'],'2027-07-07T17:00:00+00:00')
+        self.assertEqual(c['house_system'],'Whole Sign')
+        self.assertEqual(len(c['cusps']),12)
+        self.assertTrue(all(p['house'] for p in c['bodies'].values()))
+        self.assertTrue(all(a['orb']<=3 for a in c['aspects']))
+    def test_rejects_bad_context(self):
+        for inp in [{'timezone':'Not/Real'},{'timezone':'UTC','latitude':2},{'timezone':'UTC','latitude':True,'longitude':43}]:
+            with self.assertRaises(ChartError):collective_daily(inp,FakeSwiss(),'/unused')
 
 if __name__=='__main__':unittest.main()

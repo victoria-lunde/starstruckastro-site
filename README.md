@@ -10,7 +10,7 @@ From the repository root: `python -m http.server 8765`. Open /app/.
 Run backend tests from backend: `python -m unittest discover -s tests -v` after installing the service dependencies and HTTP test dependency (`httpx`).
 
 See backend/README.md for configuration and RELEASE-2027-01-08.md for launch gates.
-The candidate calls the existing Render service and fails closed until it is enabled and location search is available. The release candidate connects to Starstruck's Supabase project for passwordless email sign-in and account-scoped saved charts. See [AUTH-SETUP.md](AUTH-SETUP.md) for the remaining email delivery and QA gates. No native signed app, payment checkout, or Human Design engine is connected.
+The candidate calls the existing Render service and fails closed until it is enabled and location search is available. The release candidate connects to Starstruck's Supabase project for passwordless email sign-in and account-scoped saved charts. See [AUTH-SETUP.md](AUTH-SETUP.md) for the remaining email delivery and QA gates. MY HD is visibly locked until Phase 2; the preview does not calculate or display Human Design results. No native signed app, payment checkout, or Human Design engine is connected.
 
 ## Beta licensing
 

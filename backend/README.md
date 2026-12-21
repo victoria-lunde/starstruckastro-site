@@ -62,3 +62,7 @@ public activation.
 ## Personalized daily and major current readings
 
 `POST /api/transits` returns current positions plus natal contacts up to 3° orb (transit/natal degree, sign, house, instantaneous applying/separating phase). A single in-memory account-scoped snapshot drives MY SPACE, TRANSITS, and ASTROLOGY READINGS. The UI selects a topic-relevant contact by natal planet, house, and orb and clearly labels a natal fallback when current data is unavailable. These readings are symbolic, not future-event forecasts. Actual lunar phases, eclipses, stations, ingresses, and date ranges require a separate validated event pipeline.
+
+## Collective HOME and city reference
+
+`POST /api/collective` uses the server instant in the provided IANA `timezone` to select the local calendar day, converts 12:00 PM local to UTC, and uses Tropical geocentric positions with Swiss Ephemeris only. Optional latitude and longitude produce Whole Sign houses; without both, omit houses. No birth details are accepted by this route. `POST /api/location-context` accepts coordinates, rounds to 0.01° and returns city-level label, approximate coordinates, and IANA zone using Geoapify reverse geocoding. No precise street address is returned or needed. Current city is session-memory only; manual city/timezone remains available. This does not overwrite natal data. See Astro calculations and actual Geoapify accuracy validation release gates. The local-noon collective snapshot is not a full-day or event forecast.

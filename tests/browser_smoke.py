@@ -2,7 +2,8 @@
 import http.server
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timezone, time
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from functools import partial
 from playwright.sync_api import sync_playwright, expect
@@ -38,6 +39,18 @@ def run():
                 if req.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
                 if req.url.endswith('/health'):payload={'enabled':True,'locations_configured':True}
                 elif '/api/locations?' in req.url:payload={'results':[PLACE]}
+                elif req.url.endswith('/api/location-context'):
+                    inp=req.post_data_json
+                    assert set(inp)=={'latitude','longitude'}
+                    payload={**PLACE,'label':'Current City, Test Region, United States'}
+                elif req.url.endswith('/api/collective'):
+                    inp=req.post_data_json
+                    assert set(inp)<= {'timezone','latitude','longitude'}
+                    zone=ZoneInfo(inp['timezone'])
+                    today=datetime.now(zone).date()
+                    ref=datetime.combine(today,time(12),zone)
+                    houses='latitude' in inp and 'longitude' in inp
+                    payload={**chart(not houses),'reference_kind':'daily_noon','local_date':today.isoformat(),'timezone':inp['timezone'],'reference_local':ref.isoformat(),'reference_utc':ref.astimezone(timezone.utc).isoformat(),'aspects':[{'a':'Sun','b':'Mars','aspect':'trine','orb':0.5}],'warnings':[]}
                 elif req.url.endswith('/api/chart'):
                     inp=req.post_data_json;requests.append(inp)
                     assert 'name' not in inp and 'nickname' not in inp
@@ -52,7 +65,11 @@ def run():
             page.route('https://starstruck-chart-engine.onrender.com/**',api)
             page.route('https://fonts.googleapis.com/**',lambda r:r.abort())
             page.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1',lambda r:r.fulfill(status=200,content_type='application/javascript',headers={'Access-Control-Allow-Origin':'*'},body=(ROOT/'tests/mock-supabase.js').read_text()))
-            page.goto(origin+'/app/#chart')
+            page.goto(origin+'/')
+            expect(page.get_by_role('heading',name='LOOK UP. THEN LOOK WITHIN.')).to_be_visible()
+            expect(page.get_by_role('img',name='Monochrome fashion-editorial portrait in dramatic light')).to_be_visible()
+            assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 2'),f'Public landing horizontal overflow: {viewport}'
+            page.goto(origin+'/app/#home')
             form=page.locator('#birth-form')
             def sign_in(email):
                 expect(page.locator('#auth-screen')).to_be_visible()
@@ -62,7 +79,34 @@ def run():
                 page.locator('#auth-code').fill('123456')
                 page.get_by_role('button',name='Verify & continue').click()
                 expect(page.locator('.app')).to_be_visible()
+                expect(page.locator('#home')).to_be_visible()
             sign_in('first@example.test')
+            hd=page.get_by_role('button',name='MY HD, locked until Phase 2')
+            expect(hd).to_be_visible()
+            hd.click()
+            expect(page.locator('#human-design')).to_be_visible()
+            expect(page.get_by_text('LOCKED · PHASE 2',exact=True)).to_be_visible()
+            expect(page.locator('#human-design form, #human-design input')).to_have_count(0)
+            page.get_by_role('button',name='BACK TO MY ASTRO').click()
+            expect(page.locator('#chart')).to_be_visible()
+            page.evaluate("location.hash='human-design'")
+            expect(page.locator('#human-design')).to_be_visible()
+            expect(page.locator('#human-design')).to_contain_text('Coming in Phase 2.')
+            page.locator('nav [data-page=home]').click()
+            expect(page.locator('#collective-title')).to_contain_text('Sun trine Mars')
+            expect(page.get_by_role('img',name='Collective zodiac wheel, no houses')).to_be_visible()
+            page.context.grant_permissions(['geolocation'],origin=origin)
+            page.context.set_geolocation({'latitude':33.123456,'longitude':-97.123456})
+            page.locator('#home-use-location').click()
+            expect(page.locator('#home-reference-status')).to_contain_text('Current City')
+            expect(page.get_by_role('img',name='Collective zodiac wheel with Whole Sign houses')).to_be_visible()
+            page.locator('#home-location-options summary').click()
+            page.locator('#home-timezone').fill('Asia/Tokyo')
+            page.locator('#home-zone-only').click()
+            expect(page.locator('#home-reference-status')).to_contain_text('Asia/Tokyo')
+            expect(page.get_by_role('img',name='Collective zodiac wheel, no houses')).to_be_visible()
+            page.locator('nav [data-page=chart]').click()
+            expect(form.locator('[name=location]')).to_have_value('')
             expect(form.get_by_role('button',name='Calculate my chart')).to_be_enabled()
             form.locator('[name=name]').fill('QA TEST')
             form.locator('[name=date]').fill('1990-01-01')
@@ -70,6 +114,16 @@ def run():
             form.locator('[name=location]').fill('Example City')
             page.get_by_role('button',name=PLACE['label']).click()
             form.locator('[name=consent]').check()
+            page.locator('#point-search').fill('433')
+            expect(page.locator('#point-options label:visible')).to_have_count(1)
+            expect(page.locator('#point-options label:visible')).to_contain_text('Eros')
+            page.locator('#point-search').fill('')
+            page.locator('#point-select-all').click()
+            expect(page.locator('#point-count')).to_contain_text('30 selected')
+            page.locator('#point-clear-all').click()
+            expect(page.locator('#point-count')).to_contain_text('0 selected')
+            form.locator('[name=points][value="Chiron"]').check()
+            expect(page.locator('#point-count')).to_contain_text('1 selected')
             form.get_by_role('button',name='Calculate my chart').click()
             expect(page.get_by_role('heading',name='Your birth chart')).to_be_visible()
             expect(page.get_by_role('img',name='Natal zodiac wheel with Whole Sign houses')).to_be_visible()
@@ -108,6 +162,7 @@ def run():
             page.reload()
             page.locator('nav [data-page=chart]').click()
             expect(page.locator('#saved-profile')).to_contain_text('saved chart is active')
+            expect(form.locator('[name=points][value="Chiron"]')).to_be_checked()
             expect(page.locator('.chart-result')).to_contain_text('Your birth chart')
             page.locator('nav [data-page=dashboard]').click()
             expect(page.locator('#topics button.active')).to_have_text('Career')
@@ -115,6 +170,8 @@ def run():
             # A second registered account must not inherit the first account's chart.
             page.locator('#auth-signout').click()
             sign_in('second@example.test')
+            expect(page.locator('#home-reference-status')).not_to_contain_text('Current City')
+            page.locator('nav [data-page=chart]').click()
             expect(form.locator('[name=date]')).to_have_value('')
             expect(page.locator('.chart-result')).to_be_empty()
             page.locator('nav [data-page=dashboard]').click()
@@ -131,6 +188,7 @@ def run():
             expect(page.locator('.chart-result')).to_contain_text('Your birth chart')
             # Unknown time recalculation omits time-sensitive fields.
             form.locator('#unknown').check()
+            expect(page.locator('#unknown-birth-warning')).to_be_visible()
             form.get_by_role('button',name='Calculate my chart').click()
             expect(page.get_by_role('img',name='Zodiac placement wheel, no birth houses')).to_be_visible()
             expect(page.locator('.big-three')).to_contain_text('Unknown birth time')

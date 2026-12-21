@@ -207,3 +207,62 @@ def current_transits(payload, swe, ephe_path, now=None):
             'unknown_time':natal['unknown_time'],'positions':transit,'aspects':matches,
             'aspect_policy':'Current major transit-to-natal planet aspects within 3 degrees. Applying/separating is instantaneous motion towards/away from exactness, not a forecast.',
             'warnings':['Unknown birth time: natal Moon aspects and natal houses are omitted.'] if natal['unknown_time'] else []}
+
+
+def collective_daily(payload, swe, ephe_path, now=None):
+    """Geocentric tropical sky for noon on the requested zone's current local day.
+    A location is optional; houses are only calculated when coordinates are supplied.
+    Unlike a natal chart, a noon reference later today is intentional and valid.
+    """
+    if not isinstance(payload,dict):raise ChartError('invalid_input','Expected a location context.')
+    zone=payload.get('timezone')
+    try:
+        if not isinstance(zone,str) or len(zone)>80:raise ValueError()
+        tz=ZoneInfo(zone)
+    except (ZoneInfoNotFoundError,ValueError,TypeError):
+        raise ChartError('invalid_timezone','Select a valid IANA time zone.')
+    now=now or datetime.now(timezone.utc)
+    if now.tzinfo is None:raise ChartError('invalid_time','A timezone-aware reference is required.')
+    day=now.astimezone(tz).date()
+    utc=local_to_utc(day.isoformat(),'12:00',zone)
+    has_coordinates=payload.get('latitude') is not None or payload.get('longitude') is not None
+    lat=lon=None
+    if has_coordinates:
+        lat,lon=validate_coordinates(payload)
+    warnings=[];bodies={};cusps=[];angles=None;rising=None
+    with LOCK:
+        swe.set_ephe_path(ephe_path)
+        t=swe.julday(utc.year,utc.month,utc.day,utc.hour+utc.minute/60+utc.second/3600)
+        flags=swe.FLG_SWIEPH | swe.FLG_SPEED
+        if has_coordinates:
+            try:
+                c,a=swe.houses_ex(t,lat,lon,b'W',0)
+                rising=a[0];angles={'rising':placement(a[0]),'midheaven':placement(a[1])};cusps=[placement(x) for x in c]
+            except Exception:
+                warnings.append('Houses could not be calculated for this location; planetary positions are shown without houses.')
+        else:
+            warnings.append('No current reference city selected. The chart shows geocentric planetary positions without houses.')
+        for name,ident in PLANETS.items():
+            try:
+                v,returned=swe.calc_ut(t,ident,flags)
+                if not returned & swe.FLG_SWIEPH:raise RuntimeError('Swiss ephemeris data unavailable')
+                bodies[name]=placement(v[0],v[3],rising)
+            except Exception:
+                raise ChartError('ephemeris_unavailable','Daily ephemeris data is unavailable. No approximate sky is substituted.')
+    contacts=sorted((a for a in aspects(bodies) if a['orb']<=3), key=lambda a:a['orb'])
+    return {'engine':'Swiss Ephemeris','engine_version':swe.version,'zodiac':'tropical',
+            'reference_kind':'daily_noon','local_date':day.isoformat(),'timezone':zone,
+            'reference_local':utc.astimezone(tz).isoformat(),'reference_utc':utc.isoformat(),
+            'house_system':'Whole Sign' if angles else None,'angles':angles,'cusps':cusps,
+            'bodies':bodies,'aspects':contacts,'warnings':warnings,
+            'aspect_policy':'Major sky-to-sky planetary contacts within 3 degrees at local noon. Not a personalized or full-day event forecast.'}
+
+
+def validate_coordinates(payload):
+    try:
+        if isinstance(payload.get('latitude'),bool) or isinstance(payload.get('longitude'),bool):raise ValueError()
+        lat=float(payload['latitude']);lon=float(payload['longitude'])
+        if not math.isfinite(lat) or not math.isfinite(lon) or not -90<=lat<=90 or not -180<=lon<=180:raise ValueError()
+        return lat,lon
+    except (ValueError,KeyError,TypeError,OverflowError):
+        raise ChartError('invalid_coordinates','A valid latitude and longitude are required together.')

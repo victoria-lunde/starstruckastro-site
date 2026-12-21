@@ -13,13 +13,8 @@
  const btn=$('button[type=submit]'),notice=$('.notice'),status=$('#saved-profile');
  const today=new Date();$('[name=date]').max=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
  const points=$('#point-options');
- const asteroidNames=new Set(['Chiron','Pholus','Ceres','Pallas','Juno','Vesta','Hygiea','Astraea','Iris','Psyche','Amor','Union','Sappho','Aphrodite','Apollo','Fortuna','Fama','Karma','Nemesis','Eros','Medusa','Nessus','Dejanira','Apophis']);
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
- const all=el('div',undefined,'chart-actions');
- for(const [label,checked] of [['Select all asteroids',true],['Clear asteroids',false]]){
-  const b=el('button',label,'outline');b.type='button';b.onclick=()=>{points.querySelectorAll('input').forEach(x=>{if(asteroidNames.has(x.value))x.checked=checked});invalidate()};all.append(b);
- }
- points.before(all);
+ 
  const cityMessage=el('p','Choose the matching city and country.','subtle');cityMessage.setAttribute('role','status');
  city.autocomplete='off';city.setAttribute('aria-expanded','false');city.setAttribute('aria-controls','city-suggestions');
  list.id='city-suggestions';city.after(list,cityMessage);
@@ -37,16 +32,16 @@
  const signsMeaning={Aries:'initiative and independence',Taurus:'steadiness and tangible values',Gemini:'curiosity and communication',Cancer:'care and emotional security',Leo:'creativity and self-expression',Virgo:'discernment and practical improvements',Libra:'balance and partnership',Scorpio:'depth and transformation',Sagittarius:'exploration and meaning',Capricorn:'discipline and long-term goals',Aquarius:'innovation and community',Pisces:'imagination and sensitivity'};
  function renderWheel(chart){
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
-  svg.setAttribute('viewBox','0 0 320 320');svg.setAttribute('role','img');svg.setAttribute('aria-label',chart.unknown_time?'Zodiac placement wheel, no birth houses':'Natal zodiac wheel with Whole Sign houses');
+  svg.setAttribute('viewBox','0 0 320 320');svg.setAttribute('role','img');svg.setAttribute('aria-label',chart.reference_kind==='daily_noon'?'Collective zodiac wheel'+(chart.cusps?.length===12?' with Whole Sign houses':', no houses'):chart.unknown_time?'Zodiac placement wheel, no birth houses':'Natal zodiac wheel with Whole Sign houses');
   function add(tag,attrs,text){const x=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))x.setAttribute(k,String(v));if(text)x.textContent=text;svg.append(x);return x}
-  const first=chart.cusps?.[0]?.longitude||0;
+  const first=chart.cusps?.[0]?.longitude||0,hasHouses=chart.cusps?.length===12;
   const pt=(lon,r)=>{const a=(180-(lon-first))*Math.PI/180;return [160+r*Math.cos(a),160-r*Math.sin(a)]};
   for(const r of [145,120,96,61])add('circle',{cx:160,cy:160,r,fill:'none',stroke:'#a36bb6','stroke-opacity':.6});
   for(let i=0;i<12;i++){
    const lon=i*30, [x1,y1]=pt(lon,61),[x2,y2]=pt(lon,145),[x3,y3]=pt(lon+15,133);
    add('line',{x1,y1,x2,y2,stroke:'#ad7fbd','stroke-opacity':.5});
    add('text',{x:x3,y:y3+5,fill:'#f5a8e0','font-size':15,'text-anchor':'middle'},signs[i]);
-   if(!chart.unknown_time){const [x,y]=pt(first+i*30+15,108);add('text',{x,y:y+3,fill:'#bca8d1','font-size':10,'text-anchor':'middle'},String(i+1))}
+   if(hasHouses){const [x,y]=pt(first+i*30+15,108);add('text',{x,y:y+3,fill:'#bca8d1','font-size':10,'text-anchor':'middle'},String(i+1))}
   }
   const visible=Object.entries(chart.bodies).filter(([n])=>n in symbols).sort((a,b)=>a[1].longitude-b[1].longitude);
   const occupied=[];
@@ -59,10 +54,11 @@
    add('text',{x:tx,y:ty+4,fill:'#fff0fc','font-size':13,'text-anchor':'middle'},symbols[name]);
   }
   if(chart.angles?.rising){const [x,y]=pt(chart.angles.rising.longitude,145);add('circle',{cx:x,cy:y,r:4,fill:'#fba8e6'})}
-  add('text',{x:160,y:153,fill:'#e7b3ee','font-size':12,'text-anchor':'middle'},chart.unknown_time?'NOON REFERENCE':'WHOLE SIGN');
-  add('text',{x:160,y:169,fill:'#bca8d1','font-size':9,'text-anchor':'middle'},chart.unknown_time?'NO HOUSES':'NATAL CHART');
+  add('text',{x:160,y:153,fill:'#e7b3ee','font-size':12,'text-anchor':'middle'},chart.reference_kind==='daily_noon'?'LOCAL NOON':chart.unknown_time?'NOON REFERENCE':'WHOLE SIGN');
+  add('text',{x:160,y:169,fill:'#bca8d1','font-size':9,'text-anchor':'middle'},!hasHouses?'NO HOUSES':chart.reference_kind==='daily_noon'?'WHOLE SIGN':'NATAL CHART');
   return svg;
  }
+ window.StarstruckChartView=Object.freeze({wheel:renderWheel});
  function renderChart(chart){
   result.replaceChildren();result.className='card chart-result';
   result.append(el('h2','Your birth chart'));
@@ -96,15 +92,15 @@
  }
  function restore(){
   const p=profile.get();
-  if(!p){restoring=true;selected=null;form.reset();$('#unknown').dispatchEvent(new Event('change'));foldLabel.hidden=true;fold.value='';cityMessage.textContent='Choose the matching city and country.';restoring=false;result.replaceChildren();result.className='chart-result';say('');return;}
+  if(!p){restoring=true;selected=null;form.reset();$('#unknown').dispatchEvent(new Event('change'));foldLabel.hidden=true;fold.value='';cityMessage.textContent='Choose the matching city and country.';window.dispatchEvent(new Event('starstruck:points-restored'));restoring=false;result.replaceChildren();result.className='chart-result';say('');return;}
   restoring=true;
   selected=p.place;city.value=p.place.label;
-  for(const [name,value] of Object.entries({name:p.nickname,date:p.birthInput.date,time:p.birthInput.time,tradition:p.birthInput.tradition}))if(value!==null&&value!==undefined)$('[name="'+name+'"]').value=value;
+  for(const [name,value] of Object.entries({name:p.nickname,date:p.birthInput.date,time:p.birthInput.time,tradition:'tropical'}))if(value!==null&&value!==undefined)$('[name="'+name+'"]').value=value;
   $('#unknown').checked=p.birthInput.unknown_time;$('#unknown').dispatchEvent(new Event('change'));
   foldLabel.hidden=p.birthInput.fold===undefined;fold.value=p.birthInput.fold===undefined?'':String(p.birthInput.fold);
-  form.querySelectorAll('[name=points]').forEach(x=>x.checked=(p.birthInput.points||[]).includes(x.value));
+  form.querySelectorAll('[name=points]').forEach(x=>x.checked=(p.birthInput.points||[]).includes(x.value));window.dispatchEvent(new Event('starstruck:points-restored'));
   $('[name=consent]').checked=true;cityMessage.textContent='Selected '+selected.label+' · '+selected.timezone;
-  renderChart(p.chart);say('Your saved chart is active in your account.');restoring=false;
+  renderChart(p.chart);say(p.chart.zodiac==='sidereal'?'Your previously saved sidereal chart remains available. Calculate again to switch to the Tropical Whole Sign standard.':'Your saved chart is active in your account.');restoring=false;
  }
  async function check(){
   if(!base){setEngine(false,'Chart calculation is awaiting the verified production API. You can still explore general guidance; no positions are guessed.');return;}
@@ -134,7 +130,7 @@
  });
  city.addEventListener('keydown',e=>{if(e.key==='ArrowDown'&&list.firstElementChild){e.preventDefault();list.firstElementChild.focus()}if(e.key==='Escape')closeList()});
  list.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const dir=e.key==='ArrowDown'?'nextElementSibling':'previousElementSibling';(document.activeElement[dir]||city).focus()}if(e.key==='Escape'){closeList();city.focus()}});
- form.addEventListener('input',e=>{if(e.target.name!=='consent')invalidate()});form.addEventListener('change',e=>{if(e.target.name!=='consent')invalidate()});
+ form.addEventListener('input',e=>{if(!e.target.closest('[data-point-filter]')&&e.target.name!=='consent')invalidate()});form.addEventListener('change',e=>{if(!e.target.closest('[data-point-filter]')&&e.target.name!=='consent')invalidate()});
  form.addEventListener('submit',async e=>{
   e.preventDefault();e.stopImmediatePropagation();
   if(!profile.isReady()){say('Sign in to save your chart to your account.',true);return}
@@ -142,7 +138,7 @@
   if(!form.reportValidity())return;
   if(!selected||selected.label!==city.value){cityMessage.textContent='Select a city suggestion before calculating.';city.focus();return}
   const f=new FormData(form),unknown=$('#unknown').checked;
-  const payload={date:f.get('date'),time:unknown?null:f.get('time'),latitude:selected.latitude,longitude:selected.longitude,timezone:selected.timezone,tradition:f.get('tradition'),unknown_time:unknown,house_system:'W',points:f.getAll('points')};
+  const payload={date:f.get('date'),time:unknown?null:f.get('time'),latitude:selected.latitude,longitude:selected.longitude,timezone:selected.timezone,tradition:'tropical',unknown_time:unknown,house_system:'W',points:f.getAll('points')};
   if(!unknown&&fold.value!=='')payload.fold=Number(fold.value);
   const id=++chartSeq;chartController=new AbortController();const c=chartController,timeout=setTimeout(()=>c.abort(),20000);
   setBusy(true);say('Calculating your chart…');
